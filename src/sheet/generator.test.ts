@@ -1,0 +1,32 @@
+import { describe, expect, test } from 'vitest';
+import { renderSheetSvg } from './generator';
+import type { SheetConfig } from '../geometry';
+
+const cfg: SheetConfig = { questions: 20, choices: 5, paper: 'short', perPage: 4 };
+const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
+
+describe('renderSheetSvg', () => {
+  const svg = renderSheetSvg(cfg);
+
+  test('renders perPage forms', () => {
+    expect(count(svg, /class="name-line"/g)).toBe(4);
+  });
+
+  test('renders every bubble on every form', () => {
+    expect(count(svg, /<circle data-q/g)).toBe(20 * 5 * 4);
+    expect(count(svg, /<circle data-q="20" data-choice="4"/g)).toBe(4);
+  });
+
+  test('renders four marks per form', () => {
+    expect(count(svg, /class="mark"/g)).toBe(16);
+    expect(count(svg, /class="orientation"/g)).toBe(4);
+  });
+
+  test('A–E labels present per question', () => {
+    for (const letter of 'ABCDE') expect(count(svg, new RegExp(`class="choice"[^>]*>${letter}<`, 'g'))).toBe(20 * 4);
+  });
+
+  test('is sized in real millimetres so it prints at scale', () => {
+    expect(svg).toContain('width="216mm" height="279mm" viewBox="0 0 216 279"');
+  });
+});
