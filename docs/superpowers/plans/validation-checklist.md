@@ -52,7 +52,8 @@ Not checked at all: printing on paper, real photographs, the live camera, the re
 
 - [ ] **1. Class list.** On the Attendance screen, choose your class record on the phone and on the laptop. Check that every name is a student. Delete any other text in column B (the blank template has "A U G U S T" at prelim B66).
 - [ ] **2. Phone to laptop.** Take roll on the real phone, press "Send attendance", open the file on the laptop. Open it a second time: nothing should change.
-- [ ] **3. Bonus.** On a **copy** of your class record, add the bonus to one quiz and to the exam. Open it in Excel and check the scores and grades. Press the button again: nothing should change.
+- [ ] **3. Bonus.** Copy your class record into another folder **without renaming it**, and use that copy. Add the bonus to one quiz and to the exam. Open it in Excel and check the scores and grades. Press the button again: nothing should change. **Then undo it:** still on the copy, enter 0 under "At most" for each column you tried and run it again, so the points are free for your real file.
+- [ ] **Phone setup.** Install the app to the phone's home screen. Send attendance to the laptop after class, so the phone is never the only place it is kept.
 - [ ] **4. Item analysis.** Scan a real set, then compare one item's counts with the paper sheets.
 - [ ] **5. Backup.** Press "Save backup" and keep the file in OneDrive.
 
@@ -60,7 +61,7 @@ Not checked at all: printing on paper, real photographs, the live camera, the re
 
 | Check | How | Result |
 |---|---|---|
-| Automated tests and type-check | `npm test`, `npm run build` | 122 tests pass |
+| Automated tests and type-check | `npm test`, `npm run build` | 125 tests pass |
 | Roll call, backup, reopening the backup, bonus, item analysis | built app, phone-sized screen, stand-ins for the file dialogs | worked; no console errors |
 | Offline | server stopped, page reloaded | Attendance screen opens with its data |
 

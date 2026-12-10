@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { describe, expect, test, vi } from 'vitest';
-import { allMeetings, saveRoster } from '../../store/records';
+import { allMeetings, deleteMeeting, saveMeeting, saveRoster } from '../../store/records';
 import { attendanceScreen } from './attendance';
 
 const el = document.createElement('section');
@@ -29,6 +29,30 @@ describe('attendance screen', () => {
     click('Delete this meeting');
     await vi.waitFor(async () => expect(await allMeetings()).toEqual([]));
     await vi.waitFor(() => expect(row('Cruz, Ana').textContent).toContain('0 pts'));
+  });
+
+  test('a meeting deleted here does not come back with the next file unless asked', async () => {
+    const sent = { classId: 'a.xlsx', term: 'prelim' as const, date: '2026-11-30', marks: { 'cruz, ana': 'P' as const } };
+    await saveMeeting(sent);
+    await deleteMeeting(sent);
+    const input = el.querySelector<HTMLInputElement>('input[name="attendance-file"]')!;
+    const file = new File([JSON.stringify({ app: 'omr-attendance', version: 1, rosters: [], bonuses: [], meetings: [sent] })], 'a.txt');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(el.textContent).toContain('you deleted'));
+    expect(await allMeetings()).toEqual([]);
+    click('Bring them back');
+    await vi.waitFor(async () => expect(await allMeetings()).toEqual([sent]));
+    await deleteMeeting(sent);
+  });
+
+  test('a screen left open overnight moves to the new day', async () => {
+    const date = () => el.querySelector<HTMLInputElement>('input[name="date"]')!.value;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2030, 0, 2, 7, 30));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(date()).toBe('2030-01-02'));
+    vi.useRealTimers();
   });
 
   test('merges a phone file into the class the teacher picks, and refuses other files', async () => {

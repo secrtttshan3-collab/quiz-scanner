@@ -1,10 +1,12 @@
 import { registerSW } from 'virtual:pwa-register';
 import './style.css';
+import { keepStorage } from './store/records';
 import { mountApp } from './ui/app';
 import { restoreQuiz, state } from './ui/state';
 
 // New versions take over on the next launch, never mid-session (captured sheets live in memory).
 registerSW({ immediate: true });
+keepStorage().catch(() => {});
 // Storage can be unavailable (private windows); the app must still open.
 await restoreQuiz().catch(() => {});
 mountApp(document.getElementById('app')!);

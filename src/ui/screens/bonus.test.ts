@@ -56,6 +56,9 @@ describe('bonus screen', () => {
     await mount();
     await vi.waitFor(() => expect([...row().cells].map((c) => c.textContent)).toEqual(['Santos, Maria', '38', '6', '+6', '44']), slow);
 
+    // With no bonus on record, the teacher confirms none was added before, or points could go in twice.
+    expect(button().disabled).toBe(true);
+    el.querySelector<HTMLInputElement>('input[name="first"]')!.click();
     window.showSaveFilePicker = async () => {
       throw new DOMException('', 'AbortError');
     };
@@ -75,6 +78,13 @@ describe('bonus screen', () => {
     await mount();
     await vi.waitFor(() => expect(el.textContent).toContain('Nothing to add'), slow);
     expect(button().disabled).toBe(true);
+
+    // The old file put back from the backup: every changed score can be accepted at once.
+    record.content = original.slice();
+    await mount();
+    await vi.waitFor(() => expect(row().textContent).toContain('score changed'), slow);
+    [...el.querySelectorAll('button')].find((b) => b.textContent === 'Use current numbers for all')!.click();
+    await vi.waitFor(() => expect([...row().cells].map((c) => c.textContent).slice(3)).toEqual(['+6', '44']), slow);
 
     // New quiz scores over the same column carry no bonus, so the points come back.
     const key: Mark[] = ['A'];

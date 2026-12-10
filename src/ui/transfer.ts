@@ -11,6 +11,7 @@ import {
   saveBonuses,
   saveMeeting,
   saveRoster,
+  wasDeleted,
 } from '../store/records';
 import { download, h } from './dom';
 
@@ -36,7 +37,7 @@ async function send(classId: string): Promise<void> {
   else download(name, text, 'text/plain');
 }
 
-type Outcome = { message: string; conflicts: Conflict[] };
+type Outcome = { message: string; conflicts: Conflict[]; skipped: Meeting[] };
 
 async function merge(data: AttendanceFile, into: Map<string, string>): Promise<Outcome> {
   const renamed = <T extends { classId: string }>(all: T[]) => all.map((x) => ({ ...x, classId: into.get(x.classId) ?? x.classId }));
@@ -45,7 +46,8 @@ async function merge(data: AttendanceFile, into: Map<string, string>): Promise<O
     if (!rosters.some((have) => have.classId === r.classId && have.term === r.term)) await saveRoster(r);
 
   const theirs = renamed(data.meetings);
-  const { changed, conflicts } = mergeMeetings(await allMeetings(), theirs);
+  const skipped = theirs.filter(wasDeleted);
+  const { changed, conflicts } = mergeMeetings(await allMeetings(), theirs.filter((m) => !wasDeleted(m)));
   for (const m of changed) await saveMeeting(m);
 
   const used = await allBonuses();
@@ -68,7 +70,12 @@ async function merge(data: AttendanceFile, into: Map<string, string>): Promise<O
       `${changed.length} meeting${changed.length === 1 ? '' : 's'} added or filled in.` +
       (strangers.size ? ` Not on the class list: ${[...strangers].join('; ')}.` : ''),
     conflicts,
+    skipped,
   };
+}
+
+async function bringBack(meetings: Meeting[]): Promise<void> {
+  for (const m of mergeMeetings(await allMeetings(), meetings).changed) await saveMeeting(m);
 }
 
 async function useTheirs(conflicts: Conflict[]): Promise<void> {
@@ -100,25 +107,41 @@ export function transferPanel(classId: () => string, done: () => void): HTMLElem
   };
 
   const finish = async (data: AttendanceFile, into: Map<string, string>) => {
-    const { message, conflicts } = await merge(data, into);
+    const { message, conflicts, skipped } = await merge(data, into);
     status.textContent = message;
+    const back = h('div');
+    if (skipped.length)
+      back.append(
+        h('p', { class: 'warn' }, `Left out, because you deleted them here: ${skipped.map((m) => `${m.term} ${m.date}`).join('; ')}.`),
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: async () => {
+              await bringBack(skipped).catch(fail);
+              back.replaceChildren();
+              done();
+            },
+          },
+          'Bring them back',
+        ),
+      );
     const picks = conflicts.map((c) =>
       h('select', {}, h('option', { value: 'mine' }, `Keep ${c.mine}`), h('option', { value: 'theirs' }, `Use ${c.theirs} from the file`)),
     );
     const apply = async () => {
       await useTheirs(conflicts.filter((_, i) => picks[i].value === 'theirs')).catch(fail);
-      questions.replaceChildren();
+      choices.replaceChildren();
       done();
     };
-    questions.replaceChildren(
-      ...(conflicts.length
-        ? [
-            h('p', { class: 'warn' }, 'The file disagrees with this device:'),
-            ...conflicts.map((c, i) => h('p', {}, h('label', {}, `${c.date} ${c.student}`, picks[i]))),
-            h('button', { type: 'button', onclick: apply }, 'Apply choices'),
-          ]
-        : []),
-    );
+    const choices = h('div');
+    if (conflicts.length)
+      choices.append(
+        h('p', { class: 'warn' }, 'The file disagrees with this device:'),
+        ...conflicts.map((c, i) => h('p', {}, h('label', {}, `${c.date} ${c.student}`, picks[i]))),
+        h('button', { type: 'button', onclick: apply }, 'Apply choices'),
+      );
+    questions.replaceChildren(choices, back);
     done();
   };
 

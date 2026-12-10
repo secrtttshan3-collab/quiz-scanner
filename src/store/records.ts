@@ -30,12 +30,23 @@ export function backupStatus(): { last: string | null; stale: boolean } {
 export const saveRoster = async (r: Roster) => void (await put('rosters', JSON.stringify([r.classId, r.term]), r));
 export const allRosters = () => getAll<Roster>('rosters');
 
+/** Asks the browser not to clear the data on its own when space runs low or the app is unused. */
+export const keepStorage = async () => void (await globalThis.navigator?.storage?.persist?.());
+
+// Meetings deleted on this device, so a file from another device does not quietly bring them back.
+const deleted = (): string[] => JSON.parse(globalThis.localStorage?.getItem('deleted-meetings') ?? '[]');
+const noteDeleted = (key: string, gone: boolean) =>
+  globalThis.localStorage?.setItem('deleted-meetings', JSON.stringify([...deleted().filter((k) => k !== key), ...(gone ? [key] : [])]));
+export const wasDeleted = (m: MeetingKey) => deleted().includes(meetingKey(m));
+
 export async function saveMeeting(m: Meeting): Promise<void> {
   await put('meetings', meetingKey(m), m);
+  noteDeleted(meetingKey(m), false);
   touch();
 }
 export async function deleteMeeting(m: MeetingKey): Promise<void> {
   await del('meetings', meetingKey(m));
+  noteDeleted(meetingKey(m), true);
   touch();
 }
 export const allMeetings = () => getAll<Meeting>('meetings');

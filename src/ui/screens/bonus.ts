@@ -22,6 +22,7 @@ export const bonusScreen: Screen = (el) => {
   let limit = '';
   let fresh = new Set<string>();
   let message = '';
+  let confirmedFirst = ''; // the class and term the teacher says never had a bonus
   let pass = 0;
   let left = false;
 
@@ -46,7 +47,7 @@ export const bonusScreen: Screen = (el) => {
       const rows = max === null ? [] : planBonus({ cells, max, col: where.col, limit: most, earned, entries, fresh });
       const applied = applyPlan(rows, where);
       const returned = applied.drop.some((d) => entries.some((e) => e.col === d.col && e.student === d.student));
-      return { max, rows, recorded, applied, pending: applied.items.length > 0 || returned };
+      return { max, rows, recorded, applied, history: entries.length > 0, pending: applied.items.length > 0 || returned };
     };
 
     let now: Awaited<ReturnType<typeof plan>>;
@@ -76,7 +77,15 @@ export const bonusScreen: Screen = (el) => {
       redraw();
     });
 
-    const button = h('button', { type: 'button', class: 'primary', disabled: !now.pending }, 'Back up and add bonus');
+    // Without a record of earlier bonuses (new or cleared browser), a bonused score looks like a plain one.
+    const here = JSON.stringify([wb.name, term]);
+    const unsure = now.pending && !now.history && confirmedFirst !== here;
+    const first = h('input', { type: 'checkbox', name: 'first', checked: confirmedFirst === here });
+    const button = h('button', { type: 'button', class: 'primary', disabled: !now.pending || unsure }, 'Back up and add bonus');
+    first.addEventListener('change', () => {
+      confirmedFirst = first.checked ? here : '';
+      button.disabled = !now.pending || !first.checked;
+    });
     button.addEventListener('click', async () => {
       button.disabled = true;
       let done: ReturnType<typeof applyPlan> | undefined;
@@ -108,7 +117,7 @@ export const bonusScreen: Screen = (el) => {
           done!.drop.filter((b) => !gone.has(b.student)),
         );
         const count = done!.items.length - missed.length;
-        message = `Added bonus: ${count} score${count === 1 ? '' : 's'} updated in ${term}, column ${where.col}.`;
+        message = `Added bonus: ${count} score${count === 1 ? '' : 's'} updated in ${term}, column ${where.col}. Save a backup now on the Attendance screen.`;
         fresh = new Set();
       } catch {
         message = 'Scores were written but the points could not be recorded. Do not run this again; restore the backup file.';
@@ -156,8 +165,37 @@ export const bonusScreen: Screen = (el) => {
         now.max === null
           ? h('p', { class: 'warn' }, `Column ${col} has no maximum in row 7, so there is nothing to add to.`)
           : h('p', {}, `Maximum of column ${col}: ${now.max}.`),
+        now.rows.some((r) => r.status === 'changed') &&
+          h(
+            'p',
+            {},
+            h(
+              'button',
+              {
+                type: 'button',
+                onclick: () => {
+                  now.rows.filter((r) => r.status === 'changed').forEach((r) => fresh.add(r.name));
+                  redraw();
+                },
+              },
+              'Use current numbers for all',
+            ),
+            ' Only if these scores carry no bonus any more.',
+          ),
         h('div', { class: 'scroll' }, table),
         !now.pending && h('p', {}, 'Nothing to add.'),
+        now.pending &&
+          !now.history &&
+          h(
+            'p',
+            { class: 'warn' },
+            h(
+              'label',
+              {},
+              first,
+              'This device has no record of any bonus for this class and term. I have not added one before. (If you have, open your latest backup first.)',
+            ),
+          ),
         button,
       ].filter(Boolean) as HTMLElement[]),
     );

@@ -12,6 +12,7 @@ const chosen = { classId: '', term: 'prelim' as Term }; // kept while the app is
 
 export const attendanceScreen: Screen = (el) => {
   let date = localDate();
+  let picked = false; // a date the teacher chose stays; otherwise it follows today
   let message = '';
   let error = '';
   let pass = 0;
@@ -75,7 +76,11 @@ export const attendanceScreen: Screen = (el) => {
     const termSelect = h('select', { name: 'term' }, ...TERMS.map((t) => h('option', { value: t, selected: t === term }, t)));
     termSelect.addEventListener('change', () => ((chosen.term = termSelect.value as Term), void redraw()));
     const dateInput = h('input', { name: 'date', type: 'date', value: date });
-    dateInput.addEventListener('change', () => ((date = dateInput.value || date), void redraw()));
+    dateInput.addEventListener('change', () => {
+      date = dateInput.value || date;
+      picked = date !== localDate();
+      redraw();
+    });
 
     const rows = names.map((name) => {
       const student = normalizeName(name);
@@ -134,7 +139,12 @@ export const attendanceScreen: Screen = (el) => {
         meeting &&
           h(
             'button',
-            { type: 'button', onclick: () => confirm(`Delete the attendance of ${date}?`) && run(() => deleteMeeting(at)) },
+            {
+              type: 'button',
+              onclick: () =>
+                confirm(`Delete the attendance of ${date}? If you already sent it to another device, delete it there too.`) &&
+                run(() => deleteMeeting(at)),
+            },
             'Delete this meeting',
           ),
         transfer,
@@ -144,7 +154,15 @@ export const attendanceScreen: Screen = (el) => {
   };
 
   redraw().catch((e) => el.replaceChildren(h('p', { class: 'warn' }, `Attendance cannot be opened: ${(e as Error).message}`)));
+  // A phone resumes the app on the same screen, possibly a day later.
+  const resumed = () => {
+    if (document.visibilityState !== 'visible' || picked || date === localDate()) return;
+    date = localDate();
+    redraw();
+  };
+  document.addEventListener('visibilitychange', resumed);
   return () => {
     left = true;
+    document.removeEventListener('visibilitychange', resumed);
   };
 };
