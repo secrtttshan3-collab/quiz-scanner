@@ -29,10 +29,12 @@ npm run dev
 
 | Check | How | Result |
 |---|---|---|
-| Automated tests and type-check | `npm test`, `tsc --noEmit` | 86 tests pass |
+| Automated tests and type-check | `npm test`, `tsc --noEmit` | 87 tests pass |
 | Reading rendered sheets with tilt, blur, noise, shadow, light pencil, upside down | 200 random images, 5,530 items | 0 unflagged wrong answers, 15 flagged, 9 images rejected |
 | Written workbook in desktop Excel | sample names and scores, scratch copy | opens; formula and picture counts unchanged; term and consolidated grades compute |
 | Built app: scan, review, write | browser, with stand-ins for the file dialogs | worked |
+| Print layout | PDF from Edge: short and long bond, 50, 20 and 1 items | one page each |
+| Built app after the last review fixes | browser, 10 images, 20 items | read as shaded; uncut page rejected; about 0.5 s per image |
 | Built app with the server stopped | service worker | reloads and the reader runs |
 
 Not checked at all: printing on paper, real photographs, the live camera, the real file dialogs, publishing.

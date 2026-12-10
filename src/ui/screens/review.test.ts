@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Mark } from '../../scoring';
 import { score } from '../../scoring';
 import { state, type SessionSheet } from '../state';
@@ -94,5 +94,17 @@ describe('review screen', () => {
     [...cards(el)[2].querySelectorAll('button')].find((b) => b.textContent === 'Remove sheet')!.click();
     expect(state.sheets.map((s) => s.label)).toEqual(['one.jpg', 'two.jpg']);
     expect(cards(el).length).toBe(2);
+  });
+
+  test('asks before removing a sheet that was read', () => {
+    const el = mount();
+    const remove = () => [...cards(el)[0].querySelectorAll('button')].find((b) => b.textContent === 'Remove sheet')!.click();
+    vi.stubGlobal('confirm', () => false);
+    remove();
+    expect(state.sheets.length).toBe(3);
+    vi.stubGlobal('confirm', () => true);
+    remove();
+    expect(state.sheets.map((s) => s.label)).toEqual(['two.jpg', 'bad.jpg']);
+    vi.unstubAllGlobals();
   });
 });

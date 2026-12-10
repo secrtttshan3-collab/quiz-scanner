@@ -55,6 +55,8 @@ export const reviewScreen: Screen = (el) => {
       {
         type: 'button',
         onclick: () => {
+          // An unreadable photo is meant to be retaken; anything that was read gets a second chance.
+          if (!('error' in sheet.result) && !confirm(`Remove ${sheet.label}? You would need to scan it again.`)) return;
           state.sheets = state.sheets.filter((s) => s !== sheet);
           redraw();
         },
