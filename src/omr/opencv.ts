@@ -5,7 +5,7 @@ let loading: Promise<void> | undefined;
 export function loadOpenCv(): Promise<void> {
   loading ??= (async () => {
     // The module object is itself a thenable: never await it or return it from an async function.
-    const mod: any = (await import('@techstark/opencv-js')).default;
+    const mod = (await import('./opencvModule')).box.cv;
     await new Promise<void>((resolve) => {
       if (mod.Mat) resolve();
       else mod.onRuntimeInitialized = () => resolve();
