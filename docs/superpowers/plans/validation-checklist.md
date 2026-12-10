@@ -36,8 +36,10 @@ npm run dev
 | Built app: scan, review, write | browser, with stand-ins for the file dialogs | worked |
 | Messy marks (ticks, crosses, dots, rings, light, erased) on cluttered photos | 150 images, 7,500 items | 0 unflagged wrong answers; ticks, rings, dots and light marks are mostly flagged |
 | Bowed, creased or curled sheets | 84 simulated shapes | 0 unflagged wrong answers; gentle bends (to about 2 mm) read, worse ones rejected |
+| Live site (https://mellow-tulumba-b17dcb.netlify.app), signed out | test sheet scan; reload with the site blocked | reads; works offline |
+| Netlify badge on printouts | printed from the live site | covered the fourth sheet; fixed in print styles, **redeploy `dist/`** |
 | Print layout | PDF from Edge: short and long bond, 50, 20 and 1 items | one page each |
 | Built app after the last review fixes | browser, 10 images, 20 items | read as shaded; uncut page rejected; about 0.5 s per image |
 | Built app with the server stopped | service worker | reloads and the reader runs |
 
-Not checked at all: printing on paper, real photographs, the live camera, the real file dialogs, publishing.
+Not checked at all: printing on paper, real photographs, the live camera, the real file dialogs, a real phone.
