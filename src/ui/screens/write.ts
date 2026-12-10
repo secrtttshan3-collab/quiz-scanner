@@ -1,12 +1,20 @@
-import { TARGET_COLS, columnInfo, normalizeName, writeScores, type TargetCol } from '../../excel/classRecord';
+import { TARGET_COLS, columnInfo, normalizeName, writeScores, type TargetCol, type Term } from '../../excel/classRecord';
 import { saveWorkbookWithBackup } from '../../excel/fileAccess';
 import { getMapping, saveMapping } from '../../store/mapping';
+import { allBonuses, saveBonuses } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { state, writePlan } from '../state';
 import { workbookPicker } from '../workbook';
 
 const block = (col: TargetCol) => (col === 'S' ? 'major exam' : col >= 'L' ? 'performance task' : 'class standing');
+
+/** A freshly written score carries no attendance bonus, so the points become available again. */
+async function returnBonus(classId: string, term: Term, col: TargetCol, names: string[]): Promise<void> {
+  const students = new Set(names.map(normalizeName));
+  const used = (await allBonuses()).filter((b) => b.classId === classId && b.term === term && b.col === col && students.has(b.student));
+  await saveBonuses([], used);
+}
 
 export const writeScreen: Screen = (el) => {
   let column: TargetCol | undefined; // chosen on this visit; otherwise the remembered one
@@ -75,6 +83,7 @@ export const writeScreen: Screen = (el) => {
       button.disabled = true;
       const term = wb.term;
       let missed: string[] = [];
+      let note = '';
       try {
         await saveWorkbookWithBackup(wb.handle, async (file) => {
           const result = await writeScores(file, term, col, max, writable);
@@ -82,12 +91,16 @@ export const writeScreen: Screen = (el) => {
           return result.bytes;
         });
         await saveMapping({ workbookId: wb.name, quizId: quiz.id, term, col });
+        await returnBonus(wb.name, term, col, writable.map((i) => i.name).filter((n) => !missed.includes(n))).catch(
+          () => void (note = ' The attendance points on these scores could not be returned.'),
+        );
         const written = writable.length - missed.length;
         state.unsaved = plan.unassigned.length + unmatched.length + missed.length > 0;
         message =
           `Wrote ${written} score${written === 1 ? '' : 's'} to ${term}, column ${col}.` +
           (missed.length ? ` Not written (no longer on the roster): ${missed.join('; ')}.` : '') +
-          ' Open the file in Excel to see the updated grades.';
+          ' Open the file in Excel to see the updated grades.' +
+          note;
       } catch (e) {
         const { name, message: why } = e as Error;
         message =

@@ -9,6 +9,7 @@ import { readRoster } from '../../excel/classRecord';
 import { score, type Mark } from '../../scoring';
 import { getMapping } from '../../store/mapping';
 import { state, type SessionSheet } from '../state';
+import { fakeFile } from '../testFiles';
 import { writeScreen } from './write';
 
 const key: Mark[] = ['A', 'B', 'C'];
@@ -18,24 +19,6 @@ const sheet = (label: string, student: string | undefined, answers: Mark[]): Ses
   result: { answers, grade: score(answers, key), image: { w: 1, h: 1, data: new Uint8Array(1) } },
   resolved: new Set(),
 });
-
-function fakeFile(name: string, bytes: Uint8Array) {
-  const file = {
-    name,
-    content: bytes,
-    queryPermission: async () => 'granted',
-    getFile: async () => ({ size: file.content.length, arrayBuffer: async () => file.content.slice().buffer }),
-    createWritable: async () => {
-      let pending = new Uint8Array();
-      return {
-        write: async (data: ArrayBuffer | Uint8Array) => void (pending = new Uint8Array(data as ArrayBuffer).slice()),
-        close: async () => void (file.content = pending),
-      };
-    },
-    isSameEntry: async (other: unknown) => other === file,
-  };
-  return file;
-}
 
 describe('write screen', () => {
   test('writes only once everything is settled, with a backup', async () => {

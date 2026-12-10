@@ -22,6 +22,9 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .flag { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; background: var(--warn-bg); padding: 6px; border-radius: 6px; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 video { max-width: 100%; border-radius: 8px; }
+.scroll { overflow-x: auto; margin: 8px 0; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
 .roll { list-style: none; padding: 0; }
 .roll li { display: flex; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .roll .name { flex: 1; min-width: 0; }
