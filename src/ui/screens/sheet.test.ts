@@ -18,8 +18,10 @@ describe('sheet screen', () => {
     const spy = vi.fn();
     window.print = spy;
     const { el, set, print } = mount();
-    set('input', '50');
+    set('input[type=number]', '50');
     set('select', 'short');
+    set('input[name=title]', 'Prelim Exam');
+    expect(el.querySelectorAll('.preview .title').length).toBe(4);
     expect(el.querySelectorAll('.preview circle').length).toBe(1000);
     expect(el.querySelector('style')!.textContent).toContain('216mm 279mm');
     print.click();
@@ -34,7 +36,7 @@ describe('sheet screen', () => {
 
   test('refuses more than 50 items', () => {
     const { el, set, print } = mount();
-    set('input', '60');
+    set('input[type=number]', '60');
     expect(print.disabled).toBe(true);
     expect(el.querySelector('.preview')!.textContent).toContain('1 to 50');
   });

@@ -6,6 +6,7 @@ import { state } from '../state';
 
 export const sheetScreen: Screen = (el) => {
   const count = h('input', { type: 'number', min: 1, max: MAX_QUESTIONS, value: state.quiz?.key.length ?? MAX_QUESTIONS });
+  const title = h('input', { name: 'title', maxLength: 40, value: state.quiz?.id ?? '', autocomplete: 'off', placeholder: 'e.g. Prelim Examination' });
   const paper = h(
     'select',
     {},
@@ -27,8 +28,9 @@ export const sheetScreen: Screen = (el) => {
     const { pageWmm: w, pageHmm: hmm } = pageForms(cfg);
     // The half millimetre stops a blank second page from rounding.
     pageStyle.textContent = `@page { size: ${w}mm ${hmm}mm; margin: 0 } :root { --page-w: ${w}mm; --page-h: ${hmm - 0.5}mm }`;
-    preview.innerHTML = renderSheetSvg(cfg); // generated from numbers only
+    preview.innerHTML = renderSheetSvg(cfg, title.value); // the generator escapes the title
   };
+  title.addEventListener('input', render);
   count.addEventListener('input', render);
   paper.addEventListener('input', render);
 
@@ -38,6 +40,7 @@ export const sheetScreen: Screen = (el) => {
       'div',
       { class: 'no-print' },
       h('h1', {}, 'Answer sheet'),
+      h('label', {}, 'Exam title', title),
       h('label', {}, 'Number of items', count),
       h('label', {}, 'Paper', paper),
       print,

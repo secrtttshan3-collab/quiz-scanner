@@ -10,6 +10,13 @@ describe('renderSheetSvg', () => {
 
   test('renders perPage forms', () => {
     expect(count(svg, /class="name-line"/g)).toBe(4);
+    expect(count(svg, /class="section-line"/g)).toBe(4);
+    expect(count(svg, />Year &amp; Section:</g)).toBe(4);
+  });
+
+  test('prints the exam title on every form, escaped', () => {
+    expect(count(renderSheetSvg(cfg, 'Quiz <1> & 2'), />Quiz &lt;1> &amp; 2</g)).toBe(4);
+    expect(svg).not.toContain('class="title"');
   });
 
   test('renders every bubble on every form', () => {

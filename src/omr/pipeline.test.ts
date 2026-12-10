@@ -86,6 +86,12 @@ describe('gradeImage', () => {
     answersOf(photo).answers.forEach((a, i) => expect([expected[i], 'ambiguous']).toContain(a));
   });
 
+  test('grades a skewed photo of a sheet with an exam title', () => {
+    const titled = renderFilledForm(cfg, fills, 8, 'PRELIMINARY EXAMINATION IN MATHEMATICS');
+    const photo = shoot(titled, 1200, 1500, [[250, 90], [1040, 190], [940, 1330], [70, 1180]]);
+    expect(answersOf(photo).answers).toEqual(expected);
+  });
+
   test('reads long-bond sheets', () => {
     const long = { ...cfg, paper: 'long' as const };
     expect(answersOf(renderFilledForm(long, fills), long).answers).toEqual(expected);
