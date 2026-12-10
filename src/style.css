@@ -1,0 +1,30 @@
+:root { --accent: #14532d; --line: #d4d4d8; --warn: #92400e; --warn-bg: #fef3c7; color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #18181b; background: #fff; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; background: var(--accent); }
+nav a { color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 6px; }
+nav a[aria-current='page'] { background: #fff; color: var(--accent); }
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+label { display: inline-flex; gap: 6px; align-items: center; margin: 0 16px 8px 0; }
+input, select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
+button { cursor: pointer; background: #f4f4f5; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+:focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+.warn { background: var(--warn-bg); color: var(--warn); padding: 8px 12px; border-radius: 6px; }
+.preview svg { width: 100%; height: auto; border: 1px solid var(--line); }
+.key-grid { columns: 2 280px; margin: 16px 0; }
+.key-grid fieldset { border: 0; margin: 0; padding: 2px 0; display: flex; gap: 8px; align-items: center; break-inside: avoid; }
+.key-grid legend { float: left; width: 2.5em; text-align: right; }
+.key-grid label { margin: 0; gap: 2px; }
+.sheet-card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.sheet-card canvas { max-width: 100%; height: auto; border: 1px solid var(--line); }
+.flag { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; background: var(--warn-bg); padding: 6px; border-radius: 6px; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+video { max-width: 100%; border-radius: 8px; }
+
+@media print {
+  nav, .no-print { display: none !important; }
+  main { max-width: none; padding: 0; }
+  .preview svg { width: var(--page-w); height: var(--page-h); border: 0; display: block; }
+}
