@@ -29,7 +29,7 @@ export const writeScreen: Screen = (el) => {
     }
 
     let col: TargetCol;
-    let info: { max: number | null; filled: number };
+    let info: { max: number | null; entries: string[] };
     try {
       col = column ?? (await getMapping(wb.name, quiz.id))?.col ?? 'C';
       info = await columnInfo(await (await wb.handle.getFile()).arrayBuffer(), wb.term, col);
@@ -57,10 +57,16 @@ export const writeScreen: Screen = (el) => {
       redraw();
     });
 
+    // Ask only when something would be lost: an entry replaced, or others re-graded under a new maximum.
+    const had = new Set(info.entries.map(normalizeName));
+    const replaced = writable.filter((i) => had.has(normalizeName(i.name))).length;
+    const regraded = info.max !== null && info.max !== max && info.entries.length > 0;
+    const needsTick = replaced > 0 || regraded;
+
     const overwrite = h('input', { type: 'checkbox' });
     const button = h(
       'button',
-      { type: 'button', class: 'primary', disabled: blocked || info.filled > 0 },
+      { type: 'button', class: 'primary', disabled: blocked || needsTick },
       `Back up and write ${writable.length} score${writable.length === 1 ? '' : 's'}`,
     );
     overwrite.addEventListener('change', () => (button.disabled = blocked || !overwrite.checked));
@@ -104,8 +110,19 @@ export const writeScreen: Screen = (el) => {
         h('label', {}, 'Score column', select),
         h('p', {}, `${quiz.id}: row 7 (maximum) of column ${col} will be ${max}.`),
         info.max !== null && info.max !== max && h('p', { class: 'warn' }, `Column ${col} currently has a maximum of ${info.max}.`),
-        info.filled > 0 &&
-          h('p', { class: 'warn' }, h('label', {}, overwrite, `Column ${col} already holds ${info.filled} scores. Overwrite them for the students below.`)),
+        needsTick &&
+          h(
+            'p',
+            { class: 'warn' },
+            h(
+              'label',
+              {},
+              overwrite,
+              `Column ${col} is already in use: ${replaced} of the students below have an entry that will be replaced` +
+                (regraded ? `, and other entries will be graded out of ${max}` : '') +
+                '. Continue.',
+            ),
+          ),
         warn('Check the flagged items in Review first', plan.unresolved),
         warn('Two sheets are assigned to', plan.duplicates),
         warn('Not on this term’s roster (or the name appears twice), will not be written', unmatched),

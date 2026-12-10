@@ -144,8 +144,17 @@ describe('writeScores', () => {
 
 describe('columnInfo', () => {
   test('tells what a column already holds, so it is not overwritten unknowingly', async () => {
-    expect(await columnInfo(template, 'prelim', 'C')).toEqual({ max: null, filled: 0 });
+    const empty = await columnInfo(template, 'prelim', 'C');
+    expect(empty.max).toBeNull();
+    expect(empty.entries.filter((n) => NAMES.includes(n))).toEqual([]);
     const first = (await writeScores(template, 'prelim', 'C', 50, [juan, maria])).bytes;
-    expect(await columnInfo(toBuffer(first), 'prelim', 'C')).toEqual({ max: 50, filled: 2 });
+    const info = await columnInfo(toBuffer(first), 'prelim', 'C');
+    expect(info.max).toBe(50);
+    expect(info.entries.filter((n) => NAMES.includes(n))).toEqual([juan.name, maria.name]);
+  });
+
+  test('counts a note such as INC as something already there', async () => {
+    const noted = await patchPrelim(template, { C9: 'INC' });
+    expect((await columnInfo(noted, 'prelim', 'C')).entries).toContain(NAMES[1]);
   });
 });

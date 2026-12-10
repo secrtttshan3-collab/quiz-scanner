@@ -5,7 +5,8 @@ import { restoreQuiz, state } from './ui/state';
 
 // New versions take over on the next launch, never mid-session (captured sheets live in memory).
 registerSW({ immediate: true });
-await restoreQuiz();
+// Storage can be unavailable (private windows); the app must still open.
+await restoreQuiz().catch(() => {});
 mountApp(document.getElementById('app')!);
 
 window.addEventListener("beforeunload", (e) => {

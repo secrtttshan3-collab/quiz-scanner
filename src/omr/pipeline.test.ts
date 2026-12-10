@@ -1,6 +1,8 @@
+import { Resvg } from '@resvg/resvg-js';
 import { beforeAll, describe, expect, test } from 'vitest';
 import type { SheetConfig } from '../geometry';
 import type { Mark } from '../scoring';
+import { renderSheetSvg } from '../sheet/generator';
 import { getCv, loadOpenCv } from './opencv';
 import { gradeImage } from './pipeline';
 import { renderFilledForm, type Rgba } from './testFixtures';
@@ -116,7 +118,22 @@ describe('gradeImage', () => {
     expect(gradeImage(mirrored, cfg, key)).toEqual({ error: 'not_detected' });
   });
 
+  test('rejects an uncut page rather than reading one sheet and dropping the rest', () => {
+    const svg = renderSheetSvg(cfg).replace('width="216mm" height="279mm"', 'width="216" height="279"');
+    const page = new Resvg(svg, { fitTo: { mode: 'width', value: 1300 } }).render();
+    const photo = { width: page.width, height: page.height, data: new Uint8ClampedArray(page.pixels) };
+    expect(gradeImage(photo, cfg, key)).toEqual({ error: 'not_detected' });
+  });
+
   test('refuses a key whose length does not match the sheet', () => {
     expect(() => gradeImage(form, cfg, key.slice(0, 10))).toThrow();
+  });
+});
+
+describe('a sheet that does not match the key', () => {
+  test('is rejected when it has fewer items than the key', async () => {
+    await loadOpenCv();
+    const printed = renderFilledForm({ ...cfg, questions: 20 }, [{ q: 1, choice: 'A' }]);
+    expect(gradeImage(printed, cfg, key)).toEqual({ error: 'not_detected' });
   });
 });

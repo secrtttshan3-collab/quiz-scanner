@@ -8,6 +8,7 @@ export type ImageDataLike = { width: number; height: number; data: Uint8ClampedA
 const PX_PER_MM = 8;
 const MAX_SIDE = 2000;
 const MAX_CANDIDATES = 24;
+const MAX_TRIES = 40; // a cluttered photo must not stall the page
 
 type Square = { center: Pt; area: number };
 
@@ -95,13 +96,32 @@ function warp(gray: any, from: Pt[], cfg: SheetConfig): Gray {
   return image;
 }
 
+/** True when the printed circles sit where this warp says they should. */
+function gridFits(image: Gray, cfg: SheetConfig): boolean {
+  const L = layout(cfg);
+  const sx = image.w / L.widthMm, sy = image.h / L.heightMm;
+  const at = (x: number, y: number) => image.data[Math.round(y * sy) * image.w + Math.round(x * sx)] ?? 255;
+  let fits = 0;
+  for (const { center: c, r } of L.bubbles) {
+    const paper = Math.max(at(c.x + 3, c.y - 0.4), at(c.x + 3, c.y), at(c.x + 3, c.y + 0.4)); // beside the circle
+    let dark = 0;
+    for (let a = 0; a < 12; a++) {
+      const cos = Math.cos((a * Math.PI) / 6), sin = Math.sin((a * Math.PI) / 6);
+      // a few radii, so slight blur, curl or the other paper size still land on the ring
+      if ([0.82, 0.9, 1, 1.08].some((k) => at(c.x + r * k * cos, c.y + r * k * sin) < paper * 0.82)) dark++;
+    }
+    if (dark >= 9) fits++;
+  }
+  return fits >= L.bubbles.length * 0.8;
+}
+
 function uprightAt(image: Gray, cfg: SheetConfig): boolean {
   const L = layout(cfg);
   const { center } = orientationBlock(cfg);
   const meter = inkMeter(image, cfg);
   const there = meter(center, 1.5);
   const opposite = meter({ x: L.widthMm - center.x, y: L.heightMm - center.y }, 1.5);
-  return there !== null && there > 0.6 && (opposite === null || opposite < 0.3);
+  return there !== null && there > 0.6 && (opposite === null || opposite < 0.3) && gridFits(image, cfg);
 }
 
 export function toGrayMat(src: ImageDataLike): any {
@@ -116,17 +136,28 @@ export function toGrayMat(src: ImageDataLike): any {
   return gray;
 }
 
+/** The form inside these four marks, turned the right way up, or null if they are not a form. */
+function readUpright(gray: any, p: Pt[], cfg: SheetConfig): Gray | null {
+  // The sheet may be turned any way; the orientation bar settles which corner is top-left.
+  for (let r = 0; r < 4; r++) {
+    const from = [0, 1, 2, 3].map((i) => p[(r + i) % 4]);
+    if (dist(from[0], from[1]) > dist(from[1], from[2])) continue; // the top edge is the short one
+    const image = warp(gray, from, cfg);
+    if (uprightAt(image, cfg)) return image;
+  }
+  return null;
+}
+
 export function detectAndNormalize(src: ImageDataLike, cfg: SheetConfig): Gray | null {
   const gray = toGrayMat(src);
   try {
-    for (const p of quads(findSquares(gray))) {
-      // The sheet may be turned any way; the orientation bar settles which corner is top-left.
-      for (let r = 0; r < 4; r++) {
-        const from = [0, 1, 2, 3].map((i) => p[(r + i) % 4]);
-        if (dist(from[0], from[1]) > dist(from[1], from[2])) continue; // the top edge is the short one
-        const image = warp(gray, from, cfg);
-        if (uprightAt(image, cfg)) return image;
-      }
+    const all = quads(findSquares(gray));
+    for (const p of all.slice(0, MAX_TRIES)) {
+      const image = readUpright(gray, p, cfg);
+      if (!image) continue;
+      // A second sheet in the picture would be silently left out, so ask for one at a time.
+      const others = all.filter((q) => q.every((pt) => !p.includes(pt))).slice(0, MAX_TRIES);
+      return others.some((q) => readUpright(gray, q, cfg)) ? null : image;
     }
     return null;
   } finally {

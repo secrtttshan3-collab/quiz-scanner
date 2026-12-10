@@ -30,7 +30,7 @@ function addSheet(label: string, img: ImageDataLike, result: GradeResult): strin
   const sheet = { label, result, thumb: 'error' in result ? thumbOf(img) : undefined, resolved: new Set<number>() };
   state.sheets.push(sheet);
   state.unsaved = true;
-  if ('error' in result) return `${label}: sheet not found. Retake it with all four corner squares visible.`;
+  if ('error' in result) return `${label}: sheet not found. Retake it flat, one sheet only, all four corner squares visible, matching the key’s item count.`;
   const flags = openFlags(sheet).length;
   return `${label}: ${result.grade.score} / ${result.grade.perItem.length}${flags ? ` · ${flags} to check` : ''}`;
 }

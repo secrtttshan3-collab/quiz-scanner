@@ -42,13 +42,14 @@ export async function readRoster(buf: ArrayBuffer, term: Term): Promise<{ row: n
   return rosterOf(await openSheet(buf, term));
 }
 
-export async function columnInfo(buf: ArrayBuffer, term: Term, col: TargetCol): Promise<{ max: number | null; filled: number }> {
+/** The column's maximum, and which students already have something in it (a score, or a note like "INC"). */
+export async function columnInfo(buf: ArrayBuffer, term: Term, col: TargetCol): Promise<{ max: number | null; entries: string[] }> {
   const ws = await openSheet(buf, term);
   const max = ws.getCell(`${col}${MAX_ROW}`).value;
-  let filled = 0;
-  for (let row = FIRST_STUDENT_ROW; row <= ws.rowCount; row++)
-    if (typeof ws.getCell(`${col}${row}`).value === 'number') filled++;
-  return { max: typeof max === 'number' ? max : null, filled };
+  const entries = rosterOf(ws)
+    .filter(({ row }) => ![null, ''].includes(ws.getCell(`${col}${row}`).value as string | null))
+    .map(({ name }) => name);
+  return { max: typeof max === 'number' ? max : null, entries };
 }
 
 const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
