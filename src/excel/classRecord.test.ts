@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { columnInfo, readRoster, writeScores, type TargetCol } from './classRecord';
+import { columnCells, columnInfo, readRoster, writeScores, type TargetCol } from './classRecord';
 
 const NAMES = ['Dela Cruz, Juan', 'Santos, Maria', 'Reyes, Jose'];
 let template: ArrayBuffer;
@@ -139,6 +139,19 @@ describe('writeScores', () => {
   test('refuses impossible scores and two sheets for one student', async () => {
     await expect(writeScores(template, 'prelim', 'C', 20, [juan])).rejects.toThrow(/score/i);
     await expect(writeScores(template, 'prelim', 'C', 50, [juan, juan])).rejects.toThrow(/two/i);
+  });
+});
+
+describe('columnCells', () => {
+  test('reads a column, which can then be written without touching row 7', async () => {
+    const noted = await patchPrelim(template, { C9: 'INC', C10: '=1+1' });
+    const info = await columnCells(noted, 'prelim', 'C');
+    expect(info.max).toBeNull();
+    expect(info.cells.slice(0, 3).map((c) => c.value)).toEqual([null, 'INC', '=1+1']);
+    const first = (await writeScores(template, 'prelim', 'C', 50, [juan])).bytes;
+    const { bytes } = await writeScores(toBuffer(first), 'prelim', 'C', 99, [{ ...juan, score: 46 }], true);
+    const ws = (await open(bytes)).getWorksheet('prelim')!;
+    expect([ws.getCell('C7').value, ws.getCell('C8').value]).toEqual([50, 46]);
   });
 });
 
