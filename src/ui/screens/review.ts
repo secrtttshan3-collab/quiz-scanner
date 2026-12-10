@@ -1,6 +1,6 @@
 import { normalizeName } from '../../excel/classRecord';
 import { layout } from '../../geometry';
-import type { Gray } from '../../omr/read';
+import { locate, type Gray } from '../../omr/read';
 import type { Mark } from '../../scoring';
 import type { Screen } from '../app';
 import { h } from '../dom';
@@ -80,6 +80,7 @@ export const reviewScreen: Screen = (el) => {
     const L = layout(readConfig(questions));
     const sx = result.image.w / L.widthMm, sy = result.image.h / L.heightMm;
     const name = L.nameLine;
+    const centers = locate(result.image, readConfig(questions)) ?? L.bubbles.map((b) => b.center);
     const full = h('details', {}, h('summary', {}, 'Whole sheet'));
     full.addEventListener('toggle', () => {
       if (full.open && full.childElementCount === 1) full.append(whole(result.image, 432, 'Scanned sheet'));
@@ -87,7 +88,7 @@ export const reviewScreen: Screen = (el) => {
 
     const flagged = result.grade.perItem.flatMap((p, i) => (p === 'flagged' || sheet.resolved.has(i) ? [i] : []));
     const flags = flagged.map((i) => {
-      const first = L.bubbles[i * 5].center, last = L.bubbles[i * 5 + 4].center;
+      const first = centers[i * 5], last = centers[i * 5 + 4];
       const settled = sheet.resolved.has(i);
       const mark = result.answers[i];
       const choose = (value: Mark, label: string) =>

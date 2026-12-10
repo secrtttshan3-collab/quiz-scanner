@@ -130,10 +130,48 @@ describe('gradeImage', () => {
   });
 });
 
+/** Bows the middle of the sheet by up to \`mm\`, as paper that is not lying flat does. */
+function bend(img: Rgba, mmX: number, mmY: number): Rgba {
+  const out = new Uint8ClampedArray(img.data.length).fill(255);
+  for (let y = 0; y < img.height; y++)
+    for (let x = 0; x < img.width; x++) {
+      const k = Math.sin((Math.PI * x) / img.width) * Math.sin((Math.PI * y) / img.height) * 8; // 8 px per mm
+      const from = (Math.round(y + mmY * k) * img.width + Math.round(x + mmX * k)) * 4;
+      if (from >= 0 && from + 4 <= img.data.length) out.set(img.data.subarray(from, from + 4), (y * img.width + x) * 4);
+    }
+  return { ...img, data: out };
+}
+
+describe('a sheet that is not flat', () => {
+  let form: Rgba;
+  beforeAll(async () => {
+    await loadOpenCv();
+    form = renderFilledForm(cfg, fills);
+  });
+  const framed = (img: Rgba) => shoot(img, 1000, 1300, [[60, 70], [930, 80], [940, 1220], [55, 1210]]);
+
+  test.each([[1.2, 0], [0, 1.2], [0, -1.2], [-1, 1]])('reads a gently bowed sheet (%s mm, %s mm)', (x, y) => {
+    expect(answersOf(framed(bend(form, x, y))).answers).toEqual(expected);
+  });
+
+  // 4 mm is a whole row down: the reader must never take one item for its neighbour.
+  test.each([[0, 4], [0, -4], [6, 0], [0, 2.5]])('a badly bowed sheet is right, flagged or rejected (%s mm, %s mm)', (x, y) => {
+    const r = gradeImage(framed(bend(form, x, y)), cfg, key);
+    if ('error' in r) return;
+    r.answers.forEach((a, i) => expect([expected[i], 'ambiguous', 'blank']).toContain(a));
+  });
+});
+
 describe('a sheet that does not match the key', () => {
   test('is rejected when it has fewer items than the key', async () => {
     await loadOpenCv();
     const printed = renderFilledForm({ ...cfg, questions: 20 }, [{ q: 1, choice: 'A' }]);
+    expect(gradeImage(printed, cfg, key)).toEqual({ error: 'not_detected' });
+  });
+
+  test('is rejected even when only a few items short', async () => {
+    await loadOpenCv();
+    const printed = renderFilledForm({ ...cfg, questions: 45 }, [{ q: 1, choice: 'A' }]);
     expect(gradeImage(printed, cfg, key)).toEqual({ error: 'not_detected' });
   });
 });

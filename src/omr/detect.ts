@@ -1,7 +1,7 @@
 // Find the four corner marks and warp the photo to the normalized form.
 import { MARK_MM, layout, orientationBlock, type Pt, type SheetConfig } from '../geometry';
 import { getCv } from './opencv';
-import { inkMeter, type Gray } from './read';
+import { inkMeter, locate, type Gray } from './read';
 
 export type ImageDataLike = { width: number; height: number; data: Uint8ClampedArray | Uint8Array };
 
@@ -96,32 +96,13 @@ function warp(gray: any, from: Pt[], cfg: SheetConfig): Gray {
   return image;
 }
 
-/** True when the printed circles sit where this warp says they should. */
-function gridFits(image: Gray, cfg: SheetConfig): boolean {
-  const L = layout(cfg);
-  const sx = image.w / L.widthMm, sy = image.h / L.heightMm;
-  const at = (x: number, y: number) => image.data[Math.round(y * sy) * image.w + Math.round(x * sx)] ?? 255;
-  let fits = 0;
-  for (const { center: c, r } of L.bubbles) {
-    const paper = Math.max(at(c.x + 3, c.y - 0.4), at(c.x + 3, c.y), at(c.x + 3, c.y + 0.4)); // beside the circle
-    let dark = 0;
-    for (let a = 0; a < 12; a++) {
-      const cos = Math.cos((a * Math.PI) / 6), sin = Math.sin((a * Math.PI) / 6);
-      // a few radii, so slight blur, curl or the other paper size still land on the ring
-      if ([0.82, 0.9, 1, 1.08].some((k) => at(c.x + r * k * cos, c.y + r * k * sin) < paper * 0.82)) dark++;
-    }
-    if (dark >= 9) fits++;
-  }
-  return fits >= L.bubbles.length * 0.8;
-}
-
 function uprightAt(image: Gray, cfg: SheetConfig): boolean {
   const L = layout(cfg);
   const { center } = orientationBlock(cfg);
   const meter = inkMeter(image, cfg);
   const there = meter(center, 1.5);
   const opposite = meter({ x: L.widthMm - center.x, y: L.heightMm - center.y }, 1.5);
-  return there !== null && there > 0.6 && (opposite === null || opposite < 0.3) && gridFits(image, cfg);
+  return there !== null && there > 0.6 && (opposite === null || opposite < 0.3) && locate(image, cfg) !== null;
 }
 
 export function toGrayMat(src: ImageDataLike): any {

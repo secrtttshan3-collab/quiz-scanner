@@ -1,4 +1,4 @@
-import { layout, type Pt, type SheetConfig } from '../geometry';
+import { ROWS, layout, type BubbleCell, type Pt, type SheetConfig } from '../geometry';
 import type { Mark } from '../scoring';
 
 /** One form, normalized so layout() millimetres map linearly onto pixels. */
@@ -40,9 +40,50 @@ export function inkMeter(img: Gray, cfg: SheetConfig) {
   };
 }
 
+// Paper is rarely flat, so each item's circles are looked for around where they should be.
+const REACH = 6; // search steps each way, 1.5 mm: under half the row spacing
+const STEP = 0.25; // mm
+const MAX_JUMP = 0.75; // mm between neighbouring items; paper bends gradually, so more means a wrong match
+const AROUND = Array.from({ length: 12 }, (_, a) => [Math.cos((a * Math.PI) / 6), Math.sin((a * Math.PI) / 6)]);
+
+/** Where every bubble really is, or null if this image does not hold this sheet's grid. */
+export function locate(img: Gray, cfg: SheetConfig): Pt[] | null {
+  const L = layout(cfg);
+  const sx = img.w / L.widthMm, sy = img.h / L.heightMm;
+  const at = (x: number, y: number) => img.data[Math.round(y * sy) * img.w + Math.round(x * sx)] ?? 255;
+  /** How many of 12 points round the printed circle are dark, for a circle moved by (dx, dy). */
+  const ring = ({ center, r }: BubbleCell, dx: number, dy: number) => {
+    const x = center.x + dx, y = center.y + dy;
+    const paper = Math.max(at(x + 3, y - 0.4), at(x + 3, y), at(x + 3, y + 0.4)); // beside the circle
+    return AROUND.filter(([cos, sin]) => [0.9, 1, 1.08].some((k) => at(x + r * k * cos, y + r * k * sin) < paper * 0.82)).length;
+  };
+
+  const centers: Pt[] = [];
+  let last = { x: 0, y: 0 };
+  for (let q = 0; q < cfg.questions; q++) {
+    const row = L.bubbles.slice(q * 5, q * 5 + 5);
+    let best = -1, found: Pt[] = [];
+    for (let i = -REACH; i <= REACH; i++)
+      for (let j = -REACH; j <= REACH; j++) {
+        const total = row.reduce((sum, b) => sum + ring(b, i * STEP, j * STEP), 0);
+        if (total > best) (best = total), (found = []);
+        if (total === best) found.push({ x: i * STEP, y: j * STEP });
+      }
+    // Several offsets usually tie; their middle is the circle's centre.
+    const off = { x: mean(found.map((p) => p.x)), y: mean(found.map((p) => p.y)) };
+    if (row.filter((b) => ring(b, off.x, off.y) >= 9).length < 4) return null;
+    if (q % ROWS && Math.hypot(off.x - last.x, off.y - last.y) > MAX_JUMP) return null;
+    last = off;
+    centers.push(...row.map((b) => ({ x: b.center.x + off.x, y: b.center.y + off.y })));
+  }
+  return centers;
+}
+
 export function readForm(img: Gray, cfg: SheetConfig): { answers: Mark[]; filledRatio: number[] } {
   const meter = inkMeter(img, cfg);
-  const ratios = layout(cfg).bubbles.map((b) => meter(b.center, b.r * 0.65)); // inside the printed ring
+  const { bubbles } = layout(cfg);
+  const centers = locate(img, cfg) ?? bubbles.map((b) => b.center);
+  const ratios = bubbles.map((b, i) => meter(centers[i], b.r * 0.65)); // inside the printed ring
 
   const answers: Mark[] = [];
   for (let q = 0; q < cfg.questions; q++) {

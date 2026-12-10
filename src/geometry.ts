@@ -13,7 +13,7 @@ export type FormLayout = {
 export const MAX_QUESTIONS = 50;
 export const MARK_MM = 6;
 export const BUBBLE_R_MM = 1.7;
-const ROWS = 25;
+export const ROWS = 25; // items per column
 const MARK_INSET = 9; // mark centre from form edge; clears printers' unprintable margin
 
 const PAPER = { short: { w: 216, h: 279 }, long: { w: 216, h: 330 } };
