@@ -6,6 +6,7 @@ export const ROUTES = [
   ['capture', '3. Scan'],
   ['review', '4. Review'],
   ['write', '5. Class record'],
+  ['attendance', 'Attendance'],
 ] as const;
 export type Route = (typeof ROUTES)[number][0];
 

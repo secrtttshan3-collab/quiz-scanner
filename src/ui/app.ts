@@ -1,5 +1,6 @@
 import { h } from './dom';
 import { ROUTES, renderNav, type Route } from './nav';
+import { attendanceScreen } from './screens/attendance';
 import { captureScreen } from './screens/capture';
 import { keyScreen } from './screens/key';
 import { reviewScreen } from './screens/review';
@@ -15,6 +16,7 @@ const SCREENS: Record<Route, Screen> = {
   capture: captureScreen,
   review: reviewScreen,
   write: writeScreen,
+  attendance: attendanceScreen,
 };
 
 export function mountApp(root: HTMLElement): void {

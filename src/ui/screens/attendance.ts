@@ -1,0 +1,142 @@
+// Roll call. Works on a phone or a laptop; every tap is saved at once.
+import { localDate, pointsEarned, type Status } from '../../attendance';
+import { TERMS, normalizeName, readRoster, type Term } from '../../excel/classRecord';
+import { allMeetings, allRosters, deleteMeeting, saveMeeting, saveRoster } from '../../store/records';
+import type { Screen } from '../app';
+import { h } from '../dom';
+
+const STATUSES: [Status, string][] = [['P', 'Present'], ['L', 'Late'], ['A', 'Absent']];
+
+const chosen = { classId: '', term: 'prelim' as Term }; // kept while the app is open
+
+export const attendanceScreen: Screen = (el) => {
+  let date = localDate();
+  let message = '';
+  let error = '';
+  let pass = 0;
+  let left = false;
+  let queue = Promise.resolve(); // taps are saved one after another
+
+  const run = (job: () => Promise<void>) => {
+    queue = queue
+      .then(async () => {
+        error = '';
+        await job();
+      })
+      .catch((e) => void (error = `Not saved: ${(e as Error).message}`))
+      .then(redraw);
+  };
+
+  const addClass = async (file: File) => {
+    const buf = await file.arrayBuffer();
+    let found = 0;
+    for (const term of TERMS) {
+      const names = await readRoster(buf, term).then((r) => r.map((s) => s.name)).catch(() => []);
+      if (!names.length) continue;
+      await saveRoster({ classId: file.name, term, names });
+      found++;
+    }
+    if (found) chosen.classId = file.name;
+    message = found ? `Class list of ${file.name} is ready.` : `No student names found in column B of ${file.name}.`;
+  };
+
+  const redraw = async () => {
+    const current = ++pass;
+    const [rosters, meetings] = await Promise.all([allRosters(), allMeetings()]);
+    if (left || current !== pass) return;
+    const classes = [...new Set(rosters.map((r) => r.classId))];
+    if (!classes.includes(chosen.classId)) chosen.classId = classes[0] ?? '';
+    const { classId, term } = chosen;
+    const names = rosters.find((r) => r.classId === classId && r.term === term)?.names ?? [];
+    const meeting = meetings.find((m) => m.classId === classId && m.term === term && m.date === date);
+    const marks = meeting?.marks ?? {};
+    const at = { classId, term, date };
+
+    const change = (edit: (marks: Record<string, Status>) => void) =>
+      run(async () => {
+        const now = (await allMeetings()).find((m) => m.classId === at.classId && m.term === at.term && m.date === at.date);
+        const next = { ...now?.marks };
+        edit(next);
+        if (Object.keys(next).length) await saveMeeting({ ...at, marks: next });
+        else await deleteMeeting(at);
+      });
+
+    const file = h('input', { type: 'file', accept: '.xlsx', name: 'class-list' });
+    file.addEventListener('change', () => file.files?.[0] && run(() => addClass(file.files![0])));
+
+    const classSelect = h('select', { name: 'class' }, ...classes.map((c) => h('option', { value: c, selected: c === classId }, c)));
+    classSelect.addEventListener('change', () => ((chosen.classId = classSelect.value), (message = ''), void redraw()));
+    const termSelect = h('select', { name: 'term' }, ...TERMS.map((t) => h('option', { value: t, selected: t === term }, t)));
+    termSelect.addEventListener('change', () => ((chosen.term = termSelect.value as Term), void redraw()));
+    const dateInput = h('input', { name: 'date', type: 'date', value: date });
+    dateInput.addEventListener('change', () => ((date = dateInput.value || date), void redraw()));
+
+    const rows = names.map((name) => {
+      const student = normalizeName(name);
+      const mark = Object.hasOwn(marks, student) ? marks[student] : undefined;
+      return h(
+        'li',
+        { 'data-student': name },
+        h('span', { class: 'name' }, name),
+        ...STATUSES.map(([status, label]) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              class: mark === status ? 'primary' : '',
+              'aria-pressed': String(mark === status),
+              'aria-label': `${label}: ${name}`,
+              onclick: () => change((m) => void (m[student] === status ? delete m[student] : (m[student] = status))),
+            },
+            status,
+          ),
+        ),
+        h('span', { class: 'points' }, `${pointsEarned(meetings, classId, term, name)} pts`),
+      );
+    });
+
+    const unmarked = names.filter((n) => !Object.hasOwn(marks, normalizeName(n)));
+    const shared = new Set(names.map(normalizeName)).size < names.length;
+
+    el.replaceChildren(
+      ...([
+        h('h1', {}, 'Attendance'),
+        h('p', { role: 'status' }, message),
+        error && h('p', { class: 'warn', role: 'alert' }, error),
+        h('p', {}, h('label', {}, 'Add or refresh a class list', file)),
+        classes.length > 0 &&
+          h('div', {}, h('label', {}, 'Class', classSelect), h('label', {}, 'Term', termSelect), h('label', {}, 'Date', dateInput)),
+        !classes.length && h('p', {}, 'Start by choosing your class record file. Only the names in column B are read.'),
+        classes.length > 0 && !names.length && h('p', { class: 'warn' }, `No names on the “${term}” sheet of this class.`),
+        shared && h('p', { class: 'warn' }, 'Two students have the same name, so they share one mark. Make the names different in the class record.'),
+        names.length > 0 &&
+          h(
+            'p',
+            {},
+            `${unmarked.length} unmarked `,
+            h(
+              'button',
+              {
+                type: 'button',
+                disabled: !unmarked.length,
+                onclick: () => change((m) => unmarked.forEach((n) => (m[normalizeName(n)] ??= 'P'))),
+              },
+              'Mark the rest present',
+            ),
+          ),
+        names.length > 0 && h('ul', { class: 'roll' }, ...rows),
+        meeting &&
+          h(
+            'button',
+            { type: 'button', onclick: () => confirm(`Delete the attendance of ${date}?`) && run(() => deleteMeeting(at)) },
+            'Delete this meeting',
+          ),
+      ].filter(Boolean) as HTMLElement[]),
+    );
+  };
+
+  redraw().catch((e) => el.replaceChildren(h('p', { class: 'warn' }, `Attendance cannot be opened: ${(e as Error).message}`)));
+  return () => {
+    left = true;
+  };
+};

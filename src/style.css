@@ -22,6 +22,11 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .flag { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; background: var(--warn-bg); padding: 6px; border-radius: 6px; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 video { max-width: 100%; border-radius: 8px; }
+.roll { list-style: none; padding: 0; }
+.roll li { display: flex; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.roll .name { flex: 1; min-width: 0; }
+.roll button { min-width: 44px; min-height: 44px; }
+.roll .points { width: 4.5em; text-align: right; font-size: 0.85em; }
 
 @media print {
   /* A web host may add its own floating badge to the page; it must never land on an answer sheet. */
