@@ -30,4 +30,33 @@ describe('attendance screen', () => {
     await vi.waitFor(async () => expect(await allMeetings()).toEqual([]));
     await vi.waitFor(() => expect(row('Cruz, Ana').textContent).toContain('0 pts'));
   });
+
+  test('merges a phone file into the class the teacher picks, and refuses other files', async () => {
+    const open = (file: File) => {
+      const input = el.querySelector<HTMLInputElement>('input[name="attendance-file"]')!;
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change'));
+    };
+    const phone = {
+      app: 'omr-attendance',
+      version: 1,
+      rosters: [],
+      bonuses: [],
+      meetings: [{ classId: 'phone.xlsx', term: 'prelim', date: '2026-12-02', marks: { 'cruz, ana': 'P', 'ghost, gil': 'L' } }],
+    };
+
+    open(new File([JSON.stringify(phone)], 'attendance.txt'));
+    await vi.waitFor(() => expect(el.querySelector('select[name="into"]')).not.toBeNull());
+    const into = el.querySelector<HTMLSelectElement>('select[name="into"]')!;
+    expect([...into.options].map((o) => o.textContent)).toEqual(['a.xlsx', 'Add as phone.xlsx']);
+    into.value = 'a.xlsx';
+    click('Merge');
+    await vi.waitFor(async () => expect((await allMeetings()).map((m) => m.classId)).toEqual(['a.xlsx']));
+    await vi.waitFor(() => expect(el.textContent).toContain('ghost, gil'));
+
+    const before = await allMeetings();
+    open(new File(['junk'], 'x.txt'));
+    await vi.waitFor(() => expect(el.textContent).toContain('not an attendance file'));
+    expect(await allMeetings()).toEqual(before);
+  });
 });

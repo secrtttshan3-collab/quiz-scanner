@@ -4,6 +4,7 @@ import { TERMS, normalizeName, readRoster, type Term } from '../../excel/classRe
 import { allMeetings, allRosters, deleteMeeting, saveMeeting, saveRoster } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
+import { transferPanel } from '../transfer';
 
 const STATUSES: [Status, string][] = [['P', 'Present'], ['L', 'Late'], ['A', 'Absent']];
 
@@ -39,6 +40,11 @@ export const attendanceScreen: Screen = (el) => {
     if (found) chosen.classId = file.name;
     message = found ? `Class list of ${file.name} is ready.` : `No student names found in column B of ${file.name}.`;
   };
+
+  const transfer = transferPanel(
+    () => chosen.classId,
+    () => void redraw(),
+  );
 
   const redraw = async () => {
     const current = ++pass;
@@ -131,8 +137,10 @@ export const attendanceScreen: Screen = (el) => {
             { type: 'button', onclick: () => confirm(`Delete the attendance of ${date}?`) && run(() => deleteMeeting(at)) },
             'Delete this meeting',
           ),
+        transfer,
       ].filter(Boolean) as HTMLElement[]),
     );
+    transfer.dispatchEvent(new Event('refresh'));
   };
 
   redraw().catch((e) => el.replaceChildren(h('p', { class: 'warn' }, `Attendance cannot be opened: ${(e as Error).message}`)));
