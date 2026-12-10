@@ -9,7 +9,7 @@ export default defineConfig({
       manifest: {
         name: 'Quiz Scanner',
         short_name: 'Quiz Scanner',
-        description: 'Print answer sheets, scan them, and record scores in your class record.',
+        description: 'Print answer sheets, scan them, take attendance, and record scores in your class record.',
         display: 'standalone',
         start_url: './',
         theme_color: '#14532d',

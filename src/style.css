@@ -5,7 +5,8 @@ nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; background: var(--
 nav a { color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 6px; }
 nav a[aria-current='page'] { background: #fff; color: var(--accent); }
 main { max-width: 960px; margin: 0 auto; padding: 16px 16px 88px; } /* room under a host's corner badge */
-label { display: inline-flex; gap: 6px; align-items: center; margin: 0 16px 8px 0; }
+label { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 16px 8px 0; max-width: 100%; }
+input[type='file'] { max-width: 100%; }
 input, select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
 button { cursor: pointer; background: #f4f4f5; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }

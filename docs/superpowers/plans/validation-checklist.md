@@ -43,3 +43,26 @@ npm run dev
 | Built app with the server stopped | service worker | reloads and the reader runs |
 
 Not checked at all: printing on paper, real photographs, the live camera, the real file dialogs, a real phone.
+
+# Phase 2 validation
+
+**Status (2026-12-11): the automated checks pass. The steps below need your phone and your real class record.**
+
+## Your steps
+
+- [ ] **1. Class list.** On the Attendance screen, choose your class record on the phone and on the laptop. Check that every name is a student. Delete any other text in column B (the blank template has "A U G U S T" at prelim B66).
+- [ ] **2. Phone to laptop.** Take roll on the real phone, press "Send attendance", open the file on the laptop. Open it a second time: nothing should change.
+- [ ] **3. Bonus.** On a **copy** of your class record, add the bonus to one quiz and to the exam. Open it in Excel and check the scores and grades. Press the button again: nothing should change.
+- [ ] **4. Item analysis.** Scan a real set, then compare one item's counts with the paper sheets.
+- [ ] **5. Backup.** Press "Save backup" and keep the file in OneDrive.
+
+## Already checked by machine
+
+| Check | How | Result |
+|---|---|---|
+| Automated tests and type-check | `npm test`, `npm run build` | 122 tests pass |
+| Roll call, backup, reopening the backup, bonus, item analysis | built app, phone-sized screen, stand-ins for the file dialogs | worked; no console errors |
+| Offline | server stopped, page reloaded | Attendance screen opens with its data |
+
+Not checked at all: a real phone, sharing the file from a phone, the real file dialogs, opening a bonus-written file in Excel, printing the analysis.
+
