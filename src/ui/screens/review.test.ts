@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, test } from 'vitest';
+import type { Mark } from '../../scoring';
+import { score } from '../../scoring';
+import { state, type SessionSheet } from '../state';
+import { reviewScreen } from './review';
+
+const key: Mark[] = ['A', 'B', 'C'];
+const image = { w: 864, h: 1116, data: new Uint8Array(864 * 1116) };
+const sheet = (label: string, answers: Mark[]): SessionSheet => ({
+  label,
+  result: { answers, grade: score(answers, key), image },
+  resolved: new Set(),
+});
+
+const mount = () => {
+  const el = document.createElement('section');
+  document.body.replaceChildren(el);
+  reviewScreen(el);
+  return el;
+};
+const cards = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.sheet-card')];
+const type = (card: HTMLElement, value: string) => {
+  const input = card.querySelector<HTMLInputElement>('input[type="search"]')!;
+  input.value = value;
+  input.dispatchEvent(new Event('input'));
+};
+const suggestions = (card: HTMLElement) => [...card.querySelectorAll<HTMLButtonElement>('.suggestions button')];
+
+describe('review screen', () => {
+  beforeEach(() => {
+    HTMLCanvasElement.prototype.getContext = () => null; // jsdom cannot draw
+    state.quiz = { id: 'Quiz 1', key };
+    state.sheets = [
+      sheet('one.jpg', ['A', 'B', 'C']),
+      sheet('two.jpg', ['A', 'ambiguous', 'blank']),
+      { label: 'bad.jpg', result: { error: 'not_detected' }, resolved: new Set() },
+    ];
+    state.workbook = {
+      handle: {} as FileSystemFileHandle,
+      name: 'record.xlsx',
+      term: 'prelim',
+      roster: [
+        { row: 8, name: 'Dela Cruz, Juan' },
+        { row: 9, name: 'Santos, Maria' },
+        { row: 10, name: 'Santos, Mario' },
+      ],
+    };
+  });
+
+  test('lists every captured sheet with its score and flags', () => {
+    const [one, two, bad] = cards(mount());
+    expect(one.textContent).toContain('3 / 3');
+    expect(one.querySelectorAll('.flag').length).toBe(0);
+    expect(two.textContent).toContain('1 / 3');
+    expect(two.querySelectorAll('.flag').length).toBe(2);
+    expect(bad.textContent).toContain('not found');
+  });
+
+  test('typing filters the roster, in any word order', () => {
+    const [one] = cards(mount());
+    type(one, 'santos');
+    expect(suggestions(one).map((b) => b.textContent)).toEqual(['Santos, Maria', 'Santos, Mario']);
+    type(one, 'juan dela');
+    expect(suggestions(one).map((b) => b.textContent)).toEqual(['Dela Cruz, Juan']);
+  });
+
+  test('picking a name attaches it to that sheet', () => {
+    const el = mount();
+    type(cards(el)[1], 'maria');
+    suggestions(cards(el)[1])[0].click();
+    expect(state.sheets.map((s) => s.student)).toEqual([undefined, 'Santos, Maria', undefined]);
+    expect(cards(el)[1].textContent).toContain('Santos, Maria');
+  });
+
+  test('settling a flagged item rescores the sheet', () => {
+    const el = mount();
+    const pick = (flag: number, label: string) =>
+      [...cards(el)[1].querySelectorAll('.flag')[flag].querySelectorAll('button')].find((b) => b.textContent === label)!.click();
+    pick(0, 'B');
+    expect(cards(el)[1].textContent).toContain('2 / 3');
+    pick(1, 'No answer');
+    expect(state.sheets[1].resolved).toEqual(new Set([1, 2]));
+    expect(cards(el)[1].textContent).not.toContain('to check');
+  });
+
+  test('warns when two sheets are given to the same student', () => {
+    state.sheets[0].student = state.sheets[1].student = 'Santos, Maria';
+    expect(cards(mount())[0].textContent).toContain('another sheet');
+  });
+
+  test('removes a sheet so it can be retaken', () => {
+    const el = mount();
+    [...cards(el)[2].querySelectorAll('button')].find((b) => b.textContent === 'Remove sheet')!.click();
+    expect(state.sheets.map((s) => s.label)).toEqual(['one.jpg', 'two.jpg']);
+    expect(cards(el).length).toBe(2);
+  });
+});

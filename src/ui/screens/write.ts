@@ -1,2 +1,123 @@
+import { TARGET_COLS, columnInfo, normalizeName, writeScores, type TargetCol } from '../../excel/classRecord';
+import { saveWorkbookWithBackup } from '../../excel/fileAccess';
+import { getMapping, saveMapping } from '../../store/mapping';
 import type { Screen } from '../app';
-export const writeScreen: Screen = () => {};
+import { h } from '../dom';
+import { state, writePlan } from '../state';
+import { workbookPicker } from '../workbook';
+
+const block = (col: TargetCol) => (col === 'S' ? 'major exam' : col >= 'L' ? 'performance task' : 'class standing');
+
+export const writeScreen: Screen = (el) => {
+  let column: TargetCol | undefined; // chosen on this visit; otherwise the remembered one
+  let message = '';
+  let pass = 0;
+  let left = false;
+
+  const redraw = async () => {
+    const current = ++pass;
+    const quiz = state.quiz;
+    const heading = h('h1', {}, 'Class record');
+    if (!quiz || !state.sheets.length) {
+      el.replaceChildren(heading, h('p', {}, 'Nothing to write yet. ', h('a', { href: '#/capture' }, 'Go to Scan')));
+      return;
+    }
+    const wb = state.workbook;
+    if (!wb) {
+      el.replaceChildren(heading, workbookPicker(redraw));
+      return;
+    }
+
+    let col: TargetCol;
+    let info: { max: number | null; filled: number };
+    try {
+      col = column ?? (await getMapping(wb.name, quiz.id))?.col ?? 'C';
+      info = await columnInfo(await (await wb.handle.getFile()).arrayBuffer(), wb.term, col);
+    } catch (e) {
+      el.replaceChildren(heading, workbookPicker(redraw), h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`));
+      return;
+    }
+    if (left || current !== pass) return;
+
+    const plan = writePlan(state.sheets);
+    const onRoster = (name: string) => wb.roster.filter((r) => normalizeName(r.name) === normalizeName(name)).length === 1;
+    const writable = plan.items.filter((i) => onRoster(i.name));
+    const unmatched = plan.items.filter((i) => !onRoster(i.name)).map((i) => i.name);
+    const max = quiz.key.length;
+    const blocked = plan.unresolved.length > 0 || plan.duplicates.length > 0 || writable.length === 0;
+
+    const select = h(
+      'select',
+      {},
+      ...TARGET_COLS.map((c) => h('option', { value: c, selected: c === col }, `${c} (${block(c)})`)),
+    );
+    select.addEventListener('change', () => {
+      column = select.value as TargetCol;
+      message = '';
+      redraw();
+    });
+
+    const overwrite = h('input', { type: 'checkbox' });
+    const button = h(
+      'button',
+      { type: 'button', class: 'primary', disabled: blocked || info.filled > 0 },
+      `Back up and write ${writable.length} score${writable.length === 1 ? '' : 's'}`,
+    );
+    overwrite.addEventListener('change', () => (button.disabled = blocked || !overwrite.checked));
+
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const term = wb.term;
+      let missed: string[] = [];
+      try {
+        await saveWorkbookWithBackup(wb.handle, async (file) => {
+          const result = await writeScores(file, term, col, max, writable);
+          missed = result.unmatched;
+          return result.bytes;
+        });
+        await saveMapping({ workbookId: wb.name, quizId: quiz.id, term, col });
+        const written = writable.length - missed.length;
+        state.unsaved = plan.unassigned.length + unmatched.length + missed.length > 0;
+        message =
+          `Wrote ${written} score${written === 1 ? '' : 's'} to ${term}, column ${col}.` +
+          (missed.length ? ` Not written (no longer on the roster): ${missed.join('; ')}.` : '') +
+          ' Open the file in Excel to see the updated grades.';
+      } catch (e) {
+        const { name, message: why } = e as Error;
+        message =
+          name === 'SecurityError'
+            ? 'Nothing was written. Click the button again.'
+            : name === 'AbortError'
+              ? 'Cancelled. Nothing was written.'
+              : `Nothing was written: ${why}. If the file is open in Excel, close it and try again.`;
+      }
+      redraw();
+    });
+
+    const warn = (text: string, names: string[]) => names.length > 0 && h('p', { class: 'warn' }, `${text}: ${names.join('; ')}`);
+
+    el.replaceChildren(
+      ...[
+        heading,
+        h('p', { role: 'status' }, message),
+        workbookPicker(redraw),
+        h('label', {}, 'Score column', select),
+        h('p', {}, `${quiz.id}: row 7 (maximum) of column ${col} will be ${max}.`),
+        info.max !== null && info.max !== max && h('p', { class: 'warn' }, `Column ${col} currently has a maximum of ${info.max}.`),
+        info.filled > 0 &&
+          h('p', { class: 'warn' }, h('label', {}, overwrite, `Column ${col} already holds ${info.filled} scores. Overwrite them for the students below.`)),
+        warn('Check the flagged items in Review first', plan.unresolved),
+        warn('Two sheets are assigned to', plan.duplicates),
+        warn('Not on this term’s roster (or the name appears twice), will not be written', unmatched),
+        warn('No student chosen, will not be written', plan.unassigned),
+        h('ul', {}, ...writable.map((i) => h('li', {}, `${i.name}: ${i.score} / ${max}`))),
+        button,
+      ].filter((n): n is HTMLElement => !!n),
+    );
+  };
+
+  redraw();
+  return () => {
+    left = true;
+  };
+};

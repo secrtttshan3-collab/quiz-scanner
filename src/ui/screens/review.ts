@@ -1,2 +1,178 @@
+import { normalizeName } from '../../excel/classRecord';
+import { layout } from '../../geometry';
+import type { Gray } from '../../omr/read';
+import type { Mark } from '../../scoring';
 import type { Screen } from '../app';
-export const reviewScreen: Screen = () => {};
+import { h } from '../dom';
+import { openFlags, readConfig, resolveItem, state, type SessionSheet } from '../state';
+import { workbookPicker } from '../workbook';
+
+const SUGGESTIONS = 8;
+
+export function filterRoster(names: string[], query: string): string[] {
+  const words = normalizeName(query).split(' ').filter(Boolean);
+  return words.length ? names.filter((n) => words.every((w) => normalizeName(n).includes(w))) : [];
+}
+
+/** Draws part of a grey image (pixel rectangle) at a given on-screen width. */
+function crop(img: Gray, x: number, y: number, w: number, ht: number, shown: number, alt: string): HTMLCanvasElement {
+  const [cx, cy, cw, ch] = [x, y, w, ht].map(Math.round);
+  const canvas = h('canvas', { width: cw, height: ch, role: 'img', 'aria-label': alt, style: `width:${shown}px` });
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const out = ctx.createImageData(cw, ch);
+    for (let j = 0; j < ch; j++)
+      for (let i = 0; i < cw; i++) {
+        const v = img.data[(cy + j) * img.w + cx + i] ?? 255;
+        out.data.set([v, v, v, 255], (j * cw + i) * 4);
+      }
+    ctx.putImageData(out, 0, 0);
+  }
+  return canvas;
+}
+
+const whole = (img: Gray, shown: number, alt: string) => crop(img, 0, 0, img.w, img.h, shown, alt);
+
+export const reviewScreen: Screen = (el) => {
+  const redraw = () => {
+    el.replaceChildren(h('h1', {}, 'Review'));
+    const quiz = state.quiz;
+    if (!quiz || !state.sheets.length) {
+      el.append(h('p', {}, 'Nothing scanned yet. ', h('a', { href: '#/capture' }, 'Go to Scan')));
+      return;
+    }
+    el.append(
+      h('p', {}, `Quiz: ${quiz.id}. ${state.sheets.length} sheets.`),
+      workbookPicker(redraw),
+      ...state.sheets.map((s, i) => card(s, i, quiz.key.length)),
+      h('p', {}, h('a', { href: '#/write' }, 'Continue to Class record')),
+    );
+  };
+
+  const remove = (sheet: SessionSheet) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        onclick: () => {
+          state.sheets = state.sheets.filter((s) => s !== sheet);
+          redraw();
+        },
+      },
+      'Remove sheet',
+    );
+
+  const card = (sheet: SessionSheet, index: number, questions: number): HTMLElement => {
+    const title = `${index + 1}. ${sheet.label}`;
+    const { result } = sheet;
+    if ('error' in result)
+      return h(
+        'article',
+        { class: 'sheet-card' },
+        h('h2', {}, title),
+        h('p', { class: 'warn' }, 'Sheet not found in this image. Remove it and scan again.'),
+        sheet.thumb && whole(sheet.thumb, 240, 'Photo that could not be read'),
+        h('p', {}, remove(sheet)),
+      );
+
+    const L = layout(readConfig(questions));
+    const sx = result.image.w / L.widthMm, sy = result.image.h / L.heightMm;
+    const name = L.nameLine;
+    const full = h('details', {}, h('summary', {}, 'Whole sheet'));
+    full.addEventListener('toggle', () => {
+      if (full.open && full.childElementCount === 1) full.append(whole(result.image, 432, 'Scanned sheet'));
+    });
+
+    const flagged = result.grade.perItem.flatMap((p, i) => (p === 'flagged' || sheet.resolved.has(i) ? [i] : []));
+    const flags = flagged.map((i) => {
+      const first = L.bubbles[i * 5].center, last = L.bubbles[i * 5 + 4].center;
+      const settled = sheet.resolved.has(i);
+      const mark = result.answers[i];
+      const choose = (value: Mark, label: string) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            'aria-pressed': String(settled && mark === value),
+            class: settled && mark === value ? 'primary' : '',
+            onclick: () => {
+              resolveItem(sheet, i, value);
+              state.unsaved = true;
+              redraw();
+            },
+          },
+          label,
+        );
+      return h(
+        'div',
+        { class: 'flag' },
+        h('strong', {}, `Item ${i + 1}`),
+        crop(result.image, (first.x - 7) * sx, (first.y - 2.2) * sy, (last.x - first.x + 10) * sx, 4.4 * sy, 260, `Bubbles of item ${i + 1}`),
+        ...[...'ABCDE'].map((letter) => choose(letter as Mark, letter)),
+        choose('blank', 'No answer'),
+      );
+    });
+
+    const open = openFlags(sheet);
+    const blanks = open.filter((i) => result.answers[i] === 'blank');
+    const twice = sheet.student && state.sheets.some((s) => s !== sheet && s.student === sheet.student);
+
+    return h(
+      'article',
+      { class: 'sheet-card' },
+      h('h2', {}, title),
+      h('p', {}, h('strong', {}, `${result.grade.score} / ${questions}`), open.length ? ` · ${open.length} to check` : ''),
+      crop(result.image, 10 * sx, (name.from.y - 7) * sy, (L.widthMm - 20) * sx, 9 * sy, 440, 'Handwritten name'),
+      assign(sheet),
+      twice && h('p', { class: 'warn' }, 'This student is also on another sheet.'),
+      ...flags,
+      blanks.length > 1 &&
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () => {
+              blanks.forEach((i) => resolveItem(sheet, i, 'blank'));
+              redraw();
+            },
+          },
+          `Mark all ${blanks.length} empty items as no answer`,
+        ),
+      full,
+      remove(sheet),
+    );
+  };
+
+  const assign = (sheet: SessionSheet): HTMLElement => {
+    const set = (student: string | undefined) => {
+      sheet.student = student;
+      state.unsaved = true;
+      redraw();
+    };
+    if (sheet.student)
+      return h('p', {}, `Student: ${sheet.student} `, h('button', { type: 'button', onclick: () => set(undefined) }, 'Change name'));
+
+    const names = state.workbook?.roster.map((r) => r.name) ?? [];
+    const list = h('div', { class: 'suggestions' });
+    const input = h('input', {
+      type: 'search',
+      autocomplete: 'off',
+      placeholder: names.length ? 'Type a name' : 'Open the class record first',
+      disabled: !names.length,
+    });
+    input.addEventListener('input', () => {
+      const matches = filterRoster(names, input.value);
+      list.replaceChildren(
+        ...matches.slice(0, SUGGESTIONS).map((n) => h('button', { type: 'button', onclick: () => set(n) }, n)),
+      );
+      if (input.value && !matches.length) list.append('No student matches.');
+    });
+    input.addEventListener('keydown', (e) => {
+      const matches = filterRoster(names, input.value);
+      if (e.key === 'Enter' && matches.length === 1) set(matches[0]);
+    });
+    return h('div', {}, h('label', {}, 'Student', input), list);
+  };
+
+  redraw();
+};
