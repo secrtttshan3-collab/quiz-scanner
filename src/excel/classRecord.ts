@@ -52,6 +52,27 @@ export async function columnInfo(buf: ArrayBuffer, term: Term, col: TargetCol): 
   return { max: typeof max === 'number' ? max : null, entries };
 }
 
+export type CellValue = number | string | null; // a formula cell reads as '=' + its formula
+
+function cellValue(value: any): CellValue {
+  if (value == null || value === '') return null;
+  if (typeof value === 'number') return value;
+  if (value.formula || value.sharedFormula) return `=${value.formula ?? value.sharedFormula}`;
+  return textOf(value) || String(value);
+}
+
+/** One score column as it is now: its maximum and every student's cell. */
+export async function columnCells(
+  buf: ArrayBuffer,
+  term: Term,
+  col: TargetCol,
+): Promise<{ max: number | null; cells: { name: string; value: CellValue }[] }> {
+  const ws = await openSheet(buf, term);
+  const top: any = ws.getCell(`${col}${MAX_ROW}`).value;
+  const max = typeof top === 'number' ? top : typeof top?.result === 'number' ? top.result : null;
+  return { max, cells: rosterOf(ws).map(({ row, name }) => ({ name, value: cellValue(ws.getCell(`${col}${row}`).value) })) };
+}
+
 const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 
 async function sheetPath(zip: JSZip, term: Term): Promise<string> {
@@ -92,6 +113,7 @@ export async function writeScores(
   col: TargetCol,
   max: number,
   items: WriteItem[],
+  keepMax = false, // true when only scores change and row 7 must stay as it is
 ): Promise<{ bytes: Uint8Array; unmatched: string[] }> {
   if (!TARGET_COLS.includes(col)) throw new Error(`Column ${col} is not a score column`);
   if (!Number.isInteger(max) || max < 1) throw new Error('The maximum score must be a whole number above zero');
@@ -107,7 +129,7 @@ export async function writeScores(
   const zip = await JSZip.loadAsync(buf);
   const path = await sheetPath(zip, term);
   let xml = await zip.file(path)!.async('string');
-  xml = setCell(xml, col, MAX_ROW, max);
+  if (!keepMax) xml = setCell(xml, col, MAX_ROW, max);
 
   const unmatched: string[] = [];
   const used = new Set<number>();
