@@ -1,0 +1,117 @@
+import { beforeAll, describe, expect, test } from 'vitest';
+import type { SheetConfig } from '../geometry';
+import type { Mark } from '../scoring';
+import { getCv, loadOpenCv } from './opencv';
+import { gradeImage } from './pipeline';
+import { renderFilledForm, type Rgba } from './testFixtures';
+
+const cfg: SheetConfig = { questions: 50, choices: 5, paper: 'short', perPage: 4 };
+const key = Array.from({ length: 50 }, (_, i) => 'ABCDE'[(i * 3) % 5]) as Mark[];
+// Items 1-47 answered correctly, 48 wrong, 49 double-marked, 50 left blank.
+const fills = [
+  ...key.slice(0, 47).map((choice, i) => ({ q: i + 1, choice })),
+  { q: 48, choice: key[47] === 'A' ? 'B' : 'A' },
+  { q: 49, choice: 'A' },
+  { q: 49, choice: 'C' },
+];
+const expected = [...key.slice(0, 47), fills[47].choice, 'ambiguous', 'blank'];
+
+type Quad = [number, number][]; // where the form's TL, TR, BR, BL land
+
+/** Photograph the rendered form: place its corners at `to` on a dark table. */
+function shoot(img: Rgba, width: number, height: number, to: Quad, blur = 0): Rgba {
+  const cv = getCv();
+  const src = new cv.Mat(img.height, img.width, cv.CV_8UC4);
+  src.data.set(img.data);
+  const a = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, img.width, 0, img.width, img.height, 0, img.height]);
+  const b = cv.matFromArray(4, 1, cv.CV_32FC2, to.flat());
+  const m = cv.getPerspectiveTransform(a, b);
+  const out = new cv.Mat();
+  cv.warpPerspective(src, out, m, new cv.Size(width, height), cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(70, 60, 50, 255));
+  if (blur) cv.GaussianBlur(out, out, new cv.Size(0, 0), blur);
+  const shot = { width, height, data: new Uint8ClampedArray(out.data) };
+  [src, a, b, m, out].forEach((x) => x.delete());
+  return shot;
+}
+
+const answersOf = (img: Rgba, c = cfg) => {
+  const r = gradeImage(img, c, key);
+  if ('error' in r) throw new Error(r.error);
+  return r;
+};
+
+describe('gradeImage', () => {
+  let form: Rgba;
+  beforeAll(async () => {
+    await loadOpenCv();
+    form = renderFilledForm(cfg, fills);
+  });
+
+  const { w, h } = { w: 864, h: 1116 };
+
+  test('grades an axis-aligned photo', () => {
+    const r = answersOf(form);
+    expect(r.answers).toEqual(expected);
+    expect(r.grade.score).toBe(47);
+    expect([r.image.w, r.image.h]).toEqual([w, h]);
+  });
+
+  test('grades a rotated and skewed photo', () => {
+    const photo = shoot(form, 1200, 1500, [[250, 90], [1040, 190], [940, 1330], [70, 1180]]);
+    expect(answersOf(photo).answers).toEqual(expected);
+  });
+
+  test('grades a slightly blurred photo', () => {
+    const photo = shoot(form, 1000, 1300, [[60, 70], [930, 80], [940, 1220], [55, 1210]], 1.5);
+    expect(answersOf(photo).answers).toEqual(expected);
+  });
+
+  test.each([
+    ['upside down', [[950, 1200], [50, 1200], [50, 50], [950, 50]] as Quad, 1000, 1250],
+    ['turned a quarter', [[1200, 50], [1200, 950], [50, 950], [50, 50]] as Quad, 1250, 1000],
+  ])('grades a sheet photographed %s', (_name, to, width, height) => {
+    expect(answersOf(shoot(form, width, height, to)).answers).toEqual(expected);
+  });
+
+  test('a dim, unevenly lit photo is right or flagged, never wrong', () => {
+    const photo = shoot(form, 1000, 1300, [[60, 70], [930, 80], [940, 1220], [55, 1210]]);
+    for (let i = 0; i < photo.data.length; i += 4) {
+      const p = i / 4;
+      const light = 0.55 + (0.45 * (p % photo.width)) / photo.width;
+      const noise = ((p * 7919) % 11) - 5;
+      for (let c = 0; c < 3; c++) photo.data[i + c] = (40 + photo.data[i + c] * 0.45) * light + noise;
+    }
+    answersOf(photo).answers.forEach((a, i) => expect([expected[i], 'ambiguous']).toContain(a));
+  });
+
+  test('reads long-bond sheets', () => {
+    const long = { ...cfg, paper: 'long' as const };
+    expect(answersOf(renderFilledForm(long, fills), long).answers).toEqual(expected);
+  });
+
+  test('returns not_detected for a blank image', () => {
+    const blank = { width: 600, height: 800, data: new Uint8ClampedArray(600 * 800 * 4).fill(255) };
+    expect(gradeImage(blank, cfg, key)).toEqual({ error: 'not_detected' });
+  });
+
+  test('returns not_detected when a corner is cut off', () => {
+    const cropped = shoot(form, 800, 1300, [[-60, 70], [790, 80], [795, 1220], [-60, 1210]]);
+    expect(gradeImage(cropped, cfg, key)).toEqual({ error: 'not_detected' });
+  });
+
+  test.each([0.6, 1])('shaded bubbles never stand in for a missing corner (darkness %s)', (darkness) => {
+    // Every bubble shaded: the worst case for mistaking bubbles for corner marks.
+    const all = Array.from({ length: 250 }, (_, i) => ({ q: Math.floor(i / 5) + 1, choice: 'ABCDE'[i % 5], darkness }));
+    const cropped = shoot(renderFilledForm(cfg, all), 800, 1300, [[-60, 70], [790, 80], [795, 1220], [-60, 1210]]);
+    expect(gradeImage(cropped, cfg, key)).toEqual({ error: 'not_detected' });
+  });
+
+  test('returns not_detected for a mirrored image', () => {
+    const mirrored = shoot(form, w, h, [[w, 0], [0, 0], [0, h], [w, h]]);
+    expect(gradeImage(mirrored, cfg, key)).toEqual({ error: 'not_detected' });
+  });
+
+  test('refuses a key whose length does not match the sheet', () => {
+    expect(() => gradeImage(form, cfg, key.slice(0, 10))).toThrow();
+  });
+});
