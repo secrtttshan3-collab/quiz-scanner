@@ -89,6 +89,11 @@ describe('gradeImage', () => {
     expect(answersOf(renderFilledForm(long, fills), long).answers).toEqual(expected);
   });
 
+  test('reads a long-bond photo without being told the paper size', () => {
+    const photo = shoot(renderFilledForm({ ...cfg, paper: 'long' }, fills), 1000, 1500, [[60, 70], [930, 90], [920, 1420], [55, 1400]]);
+    expect(answersOf(photo, cfg).answers).toEqual(expected);
+  });
+
   test('returns not_detected for a blank image', () => {
     const blank = { width: 600, height: 800, data: new Uint8ClampedArray(600 * 800 * 4).fill(255) };
     expect(gradeImage(blank, cfg, key)).toEqual({ error: 'not_detected' });

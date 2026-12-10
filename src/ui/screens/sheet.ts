@@ -1,2 +1,49 @@
+import { MAX_QUESTIONS, pageForms, type SheetConfig } from '../../geometry';
+import { renderSheetSvg } from '../../sheet/generator';
 import type { Screen } from '../app';
-export const sheetScreen: Screen = () => {};
+import { h } from '../dom';
+import { state } from '../state';
+
+export const sheetScreen: Screen = (el) => {
+  const count = h('input', { type: 'number', min: 1, max: MAX_QUESTIONS, value: state.quiz?.key.length ?? MAX_QUESTIONS });
+  const paper = h(
+    'select',
+    {},
+    h('option', { value: 'short' }, 'Short bond (8.5 × 11 in)'),
+    h('option', { value: 'long' }, 'Long bond (8.5 × 13 in)'),
+  );
+  const print = h('button', { class: 'primary', type: 'button', onclick: () => window.print() }, 'Print or save as PDF');
+  const pageStyle = h('style');
+  const preview = h('div', { class: 'preview' });
+
+  const render = () => {
+    const cfg: SheetConfig = { questions: Number(count.value), choices: 5, paper: paper.value as SheetConfig['paper'], perPage: 4 };
+    const valid = Number.isInteger(cfg.questions) && cfg.questions >= 1 && cfg.questions <= MAX_QUESTIONS;
+    print.disabled = !valid;
+    if (!valid) {
+      preview.replaceChildren(h('p', { class: 'warn' }, `Enter 1 to ${MAX_QUESTIONS} items.`));
+      return;
+    }
+    const { pageWmm: w, pageHmm: hmm } = pageForms(cfg);
+    // The half millimetre stops a blank second page from rounding.
+    pageStyle.textContent = `@page { size: ${w}mm ${hmm}mm; margin: 0 } :root { --page-w: ${w}mm; --page-h: ${hmm - 0.5}mm }`;
+    preview.innerHTML = renderSheetSvg(cfg); // generated from numbers only
+  };
+  count.addEventListener('input', render);
+  paper.addEventListener('input', render);
+
+  el.append(
+    pageStyle,
+    h(
+      'div',
+      { class: 'no-print' },
+      h('h1', {}, 'Answer sheet'),
+      h('label', {}, 'Number of items', count),
+      h('label', {}, 'Paper', paper),
+      print,
+      h('p', {}, 'Print at 100% (“Actual size”). Four sheets per page: cut along the dashed lines and scan one sheet per photo.'),
+    ),
+    preview,
+  );
+  render();
+};
