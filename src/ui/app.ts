@@ -1,5 +1,6 @@
 import { h } from './dom';
 import { ROUTES, renderNav, type Route } from './nav';
+import { analysisScreen } from './screens/analysis';
 import { attendanceScreen } from './screens/attendance';
 import { bonusScreen } from './screens/bonus';
 import { captureScreen } from './screens/capture';
@@ -17,6 +18,7 @@ const SCREENS: Record<Route, Screen> = {
   capture: captureScreen,
   review: reviewScreen,
   write: writeScreen,
+  analysis: analysisScreen,
   attendance: attendanceScreen,
   bonus: bonusScreen,
 };

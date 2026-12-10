@@ -6,6 +6,7 @@ export const ROUTES = [
   ['capture', '3. Scan'],
   ['review', '4. Review'],
   ['write', '5. Class record'],
+  ['analysis', '6. Item analysis'],
   ['attendance', 'Attendance'],
   ['bonus', 'Bonus'],
 ] as const;

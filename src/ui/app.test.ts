@@ -9,11 +9,11 @@ describe('mountApp', () => {
   test('renders the navigation', () => {
     mountApp(root);
     expect([...root.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toEqual([
-      '#/sheet', '#/key', '#/capture', '#/review', '#/write', '#/attendance', '#/bonus',
+      '#/sheet', '#/key', '#/capture', '#/review', '#/write', '#/analysis', '#/attendance', '#/bonus',
     ]);
   });
 
-  test.each(['sheet', 'key', 'capture', 'review', 'write', 'attendance', 'bonus'])('route #/%s renders its screen', (name) => {
+  test.each(['sheet', 'key', 'capture', 'review', 'write', 'analysis', 'attendance', 'bonus'])('route #/%s renders its screen', (name) => {
     location.hash = `#/${name}`;
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     expect(root.querySelectorAll('[data-screen]').length).toBe(1);

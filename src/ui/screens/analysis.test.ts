@@ -1,0 +1,54 @@
+// @vitest-environment jsdom
+import 'fake-indexeddb/auto';
+import { describe, expect, test, vi } from 'vitest';
+import { score, type Mark } from '../../scoring';
+import { allAnalyses } from '../../store/records';
+import { state, type SessionSheet } from '../state';
+import { analysisScreen } from './analysis';
+
+const key: Mark[] = ['A', 'B'];
+const sheet = (answers: Mark[], i: number): SessionSheet => ({
+  label: `${i}.jpg`,
+  student: `Student ${i}`,
+  result: { answers, grade: score(answers, key), image: { w: 1, h: 1, data: new Uint8Array(1) } },
+  resolved: new Set(),
+});
+
+const el = document.createElement('section');
+document.body.append(el);
+const click = (t: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === t)!.click();
+const mount = () => {
+  el.replaceChildren();
+  analysisScreen(el);
+};
+
+describe('item analysis screen', () => {
+  test('waits for flags, saves without names, and reopens after the scans are gone', async () => {
+    state.quiz = { id: 'Quiz 2', key };
+    state.sheets = Array.from({ length: 10 }, (_, i) => sheet(i === 0 ? ['A', 'blank'] : ['A', 'B'], i));
+    mount();
+    await vi.waitFor(() => expect(el.textContent).toContain('Review'));
+    expect(el.querySelector('table')).toBeNull();
+
+    state.sheets[0].resolved.add(1);
+    mount();
+    await vi.waitFor(() => expect(el.querySelectorAll('tbody tr')).toHaveLength(2));
+    expect(el.textContent).toContain('Not saved yet');
+
+    const section = el.querySelector<HTMLInputElement>('input[name="section"]')!;
+    section.value = 'Criminology 1 ALPHA';
+    section.dispatchEvent(new Event('input'));
+    click('Save results');
+    await vi.waitFor(async () => expect(await allAnalyses()).toHaveLength(1));
+    expect(JSON.stringify(await allAnalyses())).not.toContain('Student');
+
+    state.sheets = [];
+    mount();
+    await vi.waitFor(() => expect(el.textContent).toContain('Quiz 2 - Criminology 1 ALPHA'));
+    click('Open');
+    await vi.waitFor(() => expect(el.querySelectorAll('tbody tr')).toHaveLength(2));
+    window.confirm = () => true;
+    click('Delete');
+    await vi.waitFor(async () => expect(await allAnalyses()).toEqual([]));
+  });
+});

@@ -42,7 +42,7 @@ describe('bonus screen', () => {
     const el = document.createElement('section');
     document.body.replaceChildren(el);
     const button = () => el.querySelector<HTMLButtonElement>('button.primary')!;
-    const row = () => [...el.querySelectorAll('tbody tr')].find((r) => r.textContent!.includes('Santos'))!;
+    const row = () => [...el.querySelectorAll<HTMLTableRowElement>('tbody tr')].find((r) => r.textContent!.includes('Santos'))!;
     const mount = async () => {
       el.replaceChildren();
       bonusScreen(el);

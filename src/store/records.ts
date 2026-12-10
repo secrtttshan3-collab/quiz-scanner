@@ -1,6 +1,7 @@
 // Attendance, class lists and used bonus points. Kept on this device only.
 import type { Meeting, Roster } from '../attendance';
 import type { TargetCol, Term } from '../excel/classRecord';
+import type { Mark } from '../scoring';
 import { del, getAll, put } from './db';
 
 export type BonusEntry = {
@@ -45,3 +46,10 @@ export async function saveBonuses(keep: BonusEntry[], drop: BonusKey[]): Promise
   if (keep.length || drop.length) touch();
 }
 export const allBonuses = () => getAll<BonusEntry>('bonuses');
+
+/** A quiz's results for one section: answers only, no names. */
+export type Analysis = { title: string; section: string; date: string; key: Mark[]; answers: Mark[][] };
+const analysisKey = (a: Pick<Analysis, 'title' | 'section'>) => JSON.stringify([a.title, a.section]);
+export const saveAnalysis = async (a: Analysis) => void (await put('analyses', analysisKey(a), a));
+export const allAnalyses = () => getAll<Analysis>('analyses');
+export const deleteAnalysis = async (a: Pick<Analysis, 'title' | 'section'>) => void (await del('analyses', analysisKey(a)));
