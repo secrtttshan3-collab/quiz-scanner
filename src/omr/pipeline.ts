@@ -9,9 +9,9 @@ export type { ImageDataLike };
 export type GradeResult = { answers: Mark[]; grade: Grade; image: Gray; set?: SetId | null } | { error: 'not_detected' };
 
 /** Requires loadOpenCv() to have resolved. */
-export function gradeImage(src: ImageDataLike, cfg: SheetConfig, key: AnswerKey, orderB?: number[]): GradeResult {
+export function gradeImage(src: ImageDataLike, cfg: SheetConfig, key: AnswerKey, orderB?: number[], scan = false): GradeResult {
   if (key.length !== cfg.questions) throw new Error(`The key has ${key.length} answers but the sheet has ${cfg.questions}`);
-  const image = detectAndNormalize(src, cfg);
+  const image = detectAndNormalize(src, cfg, scan);
   if (!image) return { error: 'not_detected' };
   const { answers: printed } = readForm(image, cfg);
   if (!orderB) return { answers: printed, grade: score(printed, key), image };

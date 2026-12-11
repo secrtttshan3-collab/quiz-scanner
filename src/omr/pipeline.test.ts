@@ -1,6 +1,6 @@
 import { Resvg } from '@resvg/resvg-js';
 import { beforeAll, describe, expect, test } from 'vitest';
-import type { SheetConfig } from '../geometry';
+import { layout, type SheetConfig } from '../geometry';
 import type { Mark } from '../scoring';
 import { renderSheetSvg } from '../sheet/generator';
 import { getCv, loadOpenCv } from './opencv';
@@ -209,4 +209,57 @@ test('a short-bond photo reads in the long-bond frame the app uses, X changes in
   const changed = renderFilledForm(cfg, [...fills, { q: 5, choice: key[4] === 'A' ? 'B' : 'A', crossed: true }]);
   const photo = shoot(changed, 1200, 1500, [[250, 90], [1040, 190], [940, 1330], [70, 1180]]);
   expect(answersOf(photo, { ...cfg, paper: 'long' }).answers).toEqual(expected);
+});
+
+describe('a scan whose corner squares were cropped off', () => {
+  let form: Rgba, bare: Rgba;
+  const slightly = (img: Rgba) => shoot(img, 900, 1500, [[20, 25], [880, 35], [872, 1480], [12, 1470]]);
+  /** Paints over three corner squares and the orientation dot, as a tight crop does. */
+  const crop = (img: Rgba) => {
+    const out = { ...img, data: new Uint8ClampedArray(img.data) };
+    const blot = (x0: number, y0: number, x1: number, y1: number) => {
+      for (let y = y0; y < y1; y++) out.data.fill(255, (y * img.width + x0) * 4, (y * img.width + x1) * 4);
+    };
+    const edge = 13 * 8; // 8 px per mm
+    blot(0, 0, 17 * 8, edge);
+    blot(img.width - edge, 0, img.width, edge);
+    blot(0, img.height - edge, edge, img.height);
+    return out;
+  };
+  const long = { ...cfg, paper: 'long' as const };
+  const scan = (img: Rgba, c = long) => gradeImage(img, c, key.slice(0, c.questions), undefined, true);
+  beforeAll(async () => {
+    await loadOpenCv();
+    form = renderFilledForm(long, fills);
+    bare = crop(form);
+  });
+
+  test('is lined up by its bubbles', () => {
+    const r = scan(slightly(bare));
+    expect('answers' in r && r.answers).toEqual(expected);
+  });
+
+  test.each([true, false])('reads through the white streaks of a bad printer (corners cropped: %s)', (cropped) => {
+    const out = { ...form, data: new Uint8ClampedArray((cropped ? bare : form).data) };
+    const { bubbles } = layout(long);
+    for (const [q, from, to] of [[5, -1.9, -1.2], [12, -0.3, 0.3]]) {
+      const y = bubbles[(q - 1) * 4].center.y;
+      out.data.fill(255, Math.round((y + from) * 8) * out.width * 4, Math.round((y + to) * 8) * out.width * 4);
+    }
+    const r = scan(slightly(out));
+    expect('answers' in r && r.answers).toEqual(expected);
+  });
+
+  test('is still refused from the live camera', () => {
+    expect(gradeImage(slightly(bare), long, key)).toEqual({ error: 'not_detected' });
+  });
+
+  test('is refused upside down rather than read backwards', () => {
+    const turned = shoot(bare, 900, 1500, [[880, 1480], [20, 1470], [25, 25], [875, 30]]);
+    expect(scan(turned)).toEqual({ error: 'not_detected' });
+  });
+
+  test('is refused when the bubbles do not match the key', () => {
+    expect(scan(slightly(crop(renderFilledForm({ ...long, questions: 40 }, [{ q: 1, choice: 'A' }]))))).toEqual({ error: 'not_detected' });
+  });
 });

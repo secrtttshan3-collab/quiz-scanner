@@ -27,7 +27,9 @@ const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / (v.length || 1);
 export function inkMeter(img: Gray, cfg: SheetConfig) {
   const L = layout(cfg);
   const sx = img.w / L.widthMm, sy = img.h / L.heightMm;
-  const black = L.marks.map((m) => mean(sample(img, sx, sy, m, 2, true)));
+  const marks = L.marks.map((m) => mean(sample(img, sx, sy, m, 2, true)));
+  const darkest = Math.min(...marks);
+  const black = marks.map((v) => (v - darkest > 60 ? darkest : v)); // a cropped-off mark is no measure of ink
   const [tl, , br] = L.marks;
 
   return (c: Pt, rMm: number): number | null => {

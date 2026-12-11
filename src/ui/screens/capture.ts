@@ -67,7 +67,8 @@ function addSheet(label: string, img: ImageDataLike, result: GradeResult): strin
   return `${label}: ${result.grade.score} / ${result.grade.perItem.length}${flags ? ` · ${flags} to check` : ''}`;
 }
 
-const grade = (img: ImageDataLike, quiz: Quiz) => gradeImage(img, readConfig(quiz.key.length), quiz.key, quiz.orderB);
+const grade = (img: ImageDataLike, quiz: Quiz, scan = false) =>
+  gradeImage(img, readConfig(quiz.key.length), quiz.key, quiz.orderB, scan);
 
 export const captureScreen: Screen = (el) => {
   const quiz = state.quiz;
@@ -103,7 +104,7 @@ export const captureScreen: Screen = (el) => {
           const img = pixels(bitmap, bitmap.width, bitmap.height, border);
           bitmap.close();
           // shortcut: reads on the main thread, move to a worker if big batches freeze the page.
-          report(addSheet(label, img, grade(img, quiz)));
+          report(addSheet(label, img, grade(img, quiz, true)));
         } catch {
           report(`${label}: could not be opened as an image. Use JPG, PNG or a scanned PDF.`);
         }
