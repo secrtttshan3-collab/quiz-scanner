@@ -11,7 +11,7 @@ export const TERMS: Term[] = ['prelim', 'midterm', 'semi', 'final'];
 export const TARGET_COLS: TargetCol[] = ['C', 'D', 'E', 'F', 'G', 'L', 'M', 'N', 'S'];
 
 const MAX_ROW = 7;
-const FIRST_STUDENT_ROW = 8;
+export const FIRST_STUDENT_ROW = 8;
 
 export const normalizeName = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -23,7 +23,7 @@ async function openSheet(buf: ArrayBuffer, term: Term) {
   return ws;
 }
 
-function textOf(value: any): string {
+export function textOf(value: any): string {
   if (typeof value === 'string') return value;
   if (value?.richText) return value.richText.map((r: { text: string }) => r.text).join('');
   return typeof value?.result === 'string' ? value.result : ''; // names carried over by formula
@@ -75,7 +75,7 @@ export async function columnCells(
 
 const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 
-async function sheetPath(zip: JSZip, term: Term): Promise<string> {
+export async function sheetPath(zip: JSZip, term: string): Promise<string> {
   const workbook = await zip.file('xl/workbook.xml')!.async('string');
   const rels = await zip.file('xl/_rels/workbook.xml.rels')!.async('string');
   const sheet = workbook.match(/<sheet\s[^>]*>/g)?.find((t) => attr(t, 'name')?.toLowerCase() === term);
@@ -85,17 +85,17 @@ async function sheetPath(zip: JSZip, term: Term): Promise<string> {
   return target.startsWith('/') ? target.slice(1) : `xl/${target}`;
 }
 
-/** Puts a number into one cell, keeping its style. Never replaces a formula. */
-function setCell(xml: string, col: TargetCol, row: number, value: number): string {
+/** Rewrites one cell, keeping its style. `edit` gets what is inside the cell now. */
+export function editCell(xml: string, col: string, row: number, edit: (inner: string) => { t?: string; body: string }): string {
   const ref = `${col}${row}`;
   const splice = (at: number, length: number, text: string) => xml.slice(0, at) + text + xml.slice(at + length);
+  const build = (attrs: string, inner: string) => {
+    const { t, body } = edit(inner);
+    return `<c r="${ref}"${attrs}${t ? ` t="${t}"` : ''}>${body}</c>`;
+  };
 
   const cell = new RegExp(`<c r="${ref}"(?=[ />])([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`).exec(xml);
-  if (cell) {
-    if (cell[2]?.includes('<f')) throw new Error(`${ref} holds a formula, so nothing was written`);
-    const style = cell[1].replace(/\s+t="[^"]*"/, '');
-    return splice(cell.index, cell[0].length, `<c r="${ref}"${style}><v>${value}</v></c>`);
-  }
+  if (cell) return splice(cell.index, cell[0].length, build(cell[1].replace(/\s+t="[^"]*"/, ''), cell[2] ?? ''));
 
   // The cell was never formatted: insert it into its row, in column order.
   const found = new RegExp(`<row r="${row}"(?=[ />])([^>]*?)(?:/>|>([\\s\\S]*?)</row>)`).exec(xml);
@@ -103,8 +103,27 @@ function setCell(xml: string, col: TargetCol, row: number, value: number): strin
   const body = found[2] ?? '';
   const after = [...body.matchAll(/<c r="([A-Z]+)\d+"/g)].find((m) => m[1].length > 1 || m[1] > col);
   const at = after ? after.index : body.length;
-  const filled = `${body.slice(0, at)}<c r="${ref}"><v>${value}</v></c>${body.slice(at)}`;
+  const filled = `${body.slice(0, at)}${build('', '')}${body.slice(at)}`;
   return splice(found.index, found[0].length, `<row r="${row}"${found[1]}>${filled}</row>`);
+}
+
+/** Puts a number into one cell. Never replaces a formula. */
+const setCell = (xml: string, col: TargetCol, row: number, value: number) =>
+  editCell(xml, col, row, (inner) => {
+    if (inner.includes('<f')) throw new Error(`${col}${row} holds a formula, so nothing was written`);
+    return { body: `<v>${value}</v>` };
+  });
+
+/** Excel keeps old results cached beside each formula; make it recalculate on open. */
+export async function forceRecalc(zip: JSZip): Promise<void> {
+  const workbook = await zip.file('xl/workbook.xml')!.async('string');
+  if (workbook.includes('fullCalcOnLoad=')) return;
+  zip.file(
+    'xl/workbook.xml',
+    workbook.includes('<calcPr')
+      ? workbook.replace('<calcPr', '<calcPr fullCalcOnLoad="1"')
+      : workbook.replace(/(<\/definedNames>|<\/sheets>(?![\s\S]*<\/definedNames>))/, '$1<calcPr fullCalcOnLoad="1"/>'),
+  );
 }
 
 export async function writeScores(
@@ -145,16 +164,7 @@ export async function writeScores(
   }
   zip.file(path, xml);
 
-  // Excel keeps old results cached beside each formula; make it recalculate on open.
-  const workbook = await zip.file('xl/workbook.xml')!.async('string');
-  if (!workbook.includes('fullCalcOnLoad=')) {
-    zip.file(
-      'xl/workbook.xml',
-      workbook.includes('<calcPr')
-        ? workbook.replace('<calcPr', '<calcPr fullCalcOnLoad="1"')
-        : workbook.replace(/(<\/definedNames>|<\/sheets>(?![\s\S]*<\/definedNames>))/, '$1<calcPr fullCalcOnLoad="1"/>'),
-    );
-  }
+  await forceRecalc(zip);
 
   return { bytes: await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }), unmatched };
 }
