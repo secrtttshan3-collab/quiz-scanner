@@ -18,6 +18,11 @@ function findSquares(gray: any): Square[] {
   const bin = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
   // Local threshold, so shadows and dim light do not swallow the marks.
   cv.adaptiveThreshold(gray, bin, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, Math.round(side / 16) * 2 + 1, 10);
+  // A dashed cut line running into a mark would spoil its shape: erase anything much thinner than a mark.
+  const k = Math.max(3, Math.round(side * 0.007));
+  const kernel = cv.Mat.ones(k, k, cv.CV_8U);
+  cv.morphologyEx(bin, bin, cv.MORPH_OPEN, kernel);
+  kernel.delete();
   cv.findContours(bin, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
 
   const out: Square[] = [];
@@ -100,9 +105,11 @@ function uprightAt(image: Gray, cfg: SheetConfig): boolean {
   const L = layout(cfg);
   const { center } = orientationDot(cfg);
   const meter = inkMeter(image, cfg);
-  const there = meter(center, 0.8); // inside the dot
+  // Scans bend and stretch, so the dot is looked for around its place.
+  const near = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => meter({ x: center.x + dx, y: center.y + dy }, 0.8) ?? 0));
+  const there = Math.max(...near);
   const opposite = meter({ x: L.widthMm - center.x, y: L.heightMm - center.y }, 0.8);
-  return there !== null && there > 0.6 && (opposite === null || opposite < 0.3) && locate(image, cfg) !== null;
+  return there > 0.6 && (opposite === null || opposite < 0.3) && locate(image, cfg) !== null;
 }
 
 export function toGrayMat(src: ImageDataLike): any {

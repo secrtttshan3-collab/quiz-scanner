@@ -1,6 +1,7 @@
 import { loadOpenCv } from '../../omr/opencv';
 import { gradeImage, type GradeResult, type ImageDataLike } from '../../omr/pipeline';
 import type { Gray } from '../../omr/read';
+import { jpegsInPdf } from '../../pdfScans';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { needsSet, openFlags, readConfig, state, type Quiz } from '../state';
@@ -8,12 +9,42 @@ import { needsSet, openFlags, readConfig, state, type Quiz } from '../state';
 const MAX_BATCH = 100;
 const MAX_SIDE = 2000;
 
-function pixels(source: CanvasImageSource, width: number, height: number): ImageData {
+function pixels(source: CanvasImageSource, width: number, height: number, border = 0): ImageData {
   const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
-  const canvas = h('canvas', { width: Math.round(width * scale), height: Math.round(height * scale) });
+  const w = Math.round(width * scale), ht = Math.round(height * scale);
+  const pad = Math.round(Math.max(w, ht) * border);
+  const canvas = h('canvas', { width: w + 2 * pad, height: ht + 2 * pad });
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(source, pad, pad, w, ht);
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+// A scanner app crops its pages right up to the corner squares; a white border keeps them from being taken as cut off.
+const PDF_BORDER = 0.03;
+
+type Page = { label: string; image: Blob; border?: number };
+
+/** The files chosen, with each scanned PDF split into its pages. */
+async function pagesOf(files: File[], report: (text: string) => void): Promise<Page[]> {
+  const out: Page[] = [];
+  for (const file of files) {
+    if (!/\.pdf$/i.test(file.name)) {
+      out.push({ label: file.name, image: file });
+      continue;
+    }
+    const scans = jpegsInPdf(new Uint8Array(await file.arrayBuffer()));
+    if (!scans.length) report(`${file.name}: no scanned pages found. Export the scans as JPG instead.`);
+    out.push(
+      ...scans.map((jpg, i) => ({
+        label: `${file.name} page ${i + 1}`,
+        image: new Blob([jpg as BlobPart], { type: 'image/jpeg' }),
+        border: PDF_BORDER,
+      })),
+    );
+  }
+  return out;
 }
 
 /** Small grey copy of a photo that could not be read, so the teacher can still tell whose it is. */
@@ -53,7 +84,7 @@ export const captureScreen: Screen = (el) => {
   let stream: MediaStream | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const files = h('input', { type: 'file', accept: 'image/*', multiple: true });
+  const files = h('input', { type: 'file', accept: 'image/*,application/pdf,.pdf', multiple: true });
   files.addEventListener('change', async () => {
     const chosen = [...(files.files ?? [])];
     if (!chosen.length) return;
@@ -61,23 +92,24 @@ export const captureScreen: Screen = (el) => {
     try {
       status.textContent = 'Loading the reader…';
       await loadOpenCv();
-      const batch = chosen.slice(0, MAX_BATCH);
-      for (const [i, file] of batch.entries()) {
+      const pages = await pagesOf(chosen, report);
+      const batch = pages.slice(0, MAX_BATCH);
+      for (const [i, { label, image, border }] of batch.entries()) {
         if (state.quiz !== quiz) break; // the quiz changed mid-batch
         status.textContent = `Reading ${i + 1} of ${batch.length}…`;
         await new Promise((r) => setTimeout(r)); // let the page repaint
         try {
-          const bitmap = await createImageBitmap(file);
-          const img = pixels(bitmap, bitmap.width, bitmap.height);
+          const bitmap = await createImageBitmap(image);
+          const img = pixels(bitmap, bitmap.width, bitmap.height, border);
           bitmap.close();
           // shortcut: reads on the main thread, move to a worker if big batches freeze the page.
-          report(addSheet(file.name, img, grade(img, quiz)));
+          report(addSheet(label, img, grade(img, quiz)));
         } catch {
-          report(`${file.name}: could not be opened as an image. Use JPG or PNG.`);
+          report(`${label}: could not be opened as an image. Use JPG, PNG or a scanned PDF.`);
         }
       }
       status.textContent =
-        chosen.length > MAX_BATCH ? `Only the first ${MAX_BATCH} images were read. Select the rest next.` : 'Done.';
+        pages.length > MAX_BATCH ? `Only the first ${MAX_BATCH} images were read. Select the rest next.` : 'Done.';
     } catch (e) {
       status.textContent = `The reader could not start: ${(e as Error).message}`;
     } finally {
@@ -140,8 +172,8 @@ export const captureScreen: Screen = (el) => {
   });
 
   el.append(
-    h('p', {}, `Quiz: ${quiz.id} (${quiz.key.length} items). One answer sheet per image.`),
-    h('label', {}, `Scanned images or photos (up to ${MAX_BATCH})`, files),
+    h('p', {}, `Quiz: ${quiz.id} (${quiz.key.length} items). One answer sheet per image or PDF page.`),
+    h('label', {}, `Photos, scans or a scanner PDF (up to ${MAX_BATCH} sheets)`, files),
     camera,
     next,
     status,

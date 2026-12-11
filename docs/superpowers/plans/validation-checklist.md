@@ -75,3 +75,13 @@ Not checked at all: a real phone, sharing the file from a phone, the real file d
 - [ ] **1. Print both sets.** Save a quiz with a Set B and compare the Set B key on screen with your test paper. Print: one Set A page and one Set B page.
 - [ ] **2. Same knowledge, same score.** Shade one Set A and one Set B sheet with the same answers to the same questions. Photograph both. Each shows its own set and the two scores are equal.
 - [ ] **3. Old sheet.** Scan a sheet without a set mark for a two-set quiz: it must show no score until you choose A or B.
+
+# New A-D form (2026-12-11)
+
+The sheet now copies the department's own form: A-D, columns of 17, 17 and 16, "X to change an answer". Sheets printed earlier (A-E, two columns) no longer read.
+
+Checked by machine on 48 real scans (one scanner PDF): 46 read in the built app, 2 not found (corner squares cut or touching the next sheet's). Four sheets compared by eye matched on every item.
+
+- [ ] **1. Print** the new sheet at 100% / "Actual size". The corner squares must print whole.
+- [ ] **2. Real exam.** Enter the key, load the scanner PDF, and compare a few scores with hand checking.
+- [ ] **3. Cutting and scanning.** Leave some white around the corner squares when the scanner app crops.
