@@ -1,5 +1,6 @@
-import { ROWS, layout, type BubbleCell, type Pt, type SheetConfig } from '../geometry';
+import { ROWS, layout, setBubbles, type BubbleCell, type Pt, type SheetConfig } from '../geometry';
 import type { Mark } from '../scoring';
+import type { SetId } from '../sets';
 
 /** One form, normalized so layout() millimetres map linearly onto pixels. */
 export type Gray = { w: number; h: number; data: Uint8Array };
@@ -99,4 +100,13 @@ export function readForm(img: Gray, cfg: SheetConfig): { answers: Mark[]; filled
     else answers.push('ABCDE'[first.i] as Mark);
   }
   return { answers, filledRatio: ratios.map((r) => r ?? 0) };
+}
+
+/** The pre-filled set bubble, or null unless exactly one is clearly filled and the other clearly empty. */
+export function readSet(img: Gray, cfg: SheetConfig): SetId | null {
+  const meter = inkMeter(img, cfg);
+  const [a, b] = setBubbles(cfg).map((s) => meter(s.center, s.r * 0.65));
+  if (a === null || b === null) return null;
+  if (a >= FILL && b < FAINT) return 'A';
+  return b >= FILL && a < FAINT ? 'B' : null;
 }

@@ -1,9 +1,10 @@
-import { BUBBLE_R_MM, MARK_MM, layout, orientationBlock, pageForms, place, type SheetConfig } from '../geometry';
+import { BUBBLE_R_MM, MARK_MM, layout, orientationBlock, pageForms, place, setBubbles, type SheetConfig } from '../geometry';
+import type { SetId } from '../sets';
 
 const n = (v: number) => +v.toFixed(3);
 
 /** One form's contents in mm, origin at its top-left. */
-export function renderForm(cfg: SheetConfig, title = ''): string {
+export function renderForm(cfg: SheetConfig, title = '', set?: SetId): string {
   const L = layout(cfg);
   const o = orientationBlock(cfg);
   const rect = (cls: string, cx: number, cy: number, w: number, h: number) =>
@@ -43,18 +44,26 @@ export function renderForm(cfg: SheetConfig, title = ''): string {
       text(c.x, c.y + 0.75, 2.1, 'ABCDE'[choice], 'class="choice" fill="#999" text-anchor="middle"'),
     );
   }
+  if (set) {
+    out.push(text(55, place(cfg, 55, 131).y + 1.8, 5, `SET ${set}`, 'font-weight="bold" text-anchor="end"'));
+    for (const b of setBubbles(cfg))
+      out.push(
+        `<circle data-set="${b.set}" cx="${n(b.center.x)}" cy="${n(b.center.y)}" r="${b.r}" fill="${b.set === set ? '#000' : 'none'}" stroke="#333" stroke-width="0.25"/>`,
+        text(b.center.x + 3.2, b.center.y + 0.9, 2.5, b.set),
+      );
+  }
   return out.join('');
 }
 
 /** A printable page: four forms with dashed cut lines. */
-export function renderSheetSvg(cfg: SheetConfig, title = ''): string {
+export function renderSheetSvg(cfg: SheetConfig, title = '', set?: SetId): string {
   const { pageWmm: w, pageHmm: h, origins } = pageForms(cfg);
   const cut = 'stroke="#999" stroke-width="0.2" stroke-dasharray="2 2"';
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">` +
     `<rect width="${w}" height="${h}" fill="#fff"/>` +
     `<line x1="${w / 2}" y1="0" x2="${w / 2}" y2="${h}" ${cut}/><line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" ${cut}/>` +
-    origins.map((o) => `<g transform="translate(${o.x} ${o.y})">${renderForm(cfg, title)}</g>`).join('') +
+    origins.map((o) => `<g transform="translate(${o.x} ${o.y})">${renderForm(cfg, title, set)}</g>`).join('') +
     `</svg>`
   );
 }

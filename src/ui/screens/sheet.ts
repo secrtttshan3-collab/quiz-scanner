@@ -28,7 +28,11 @@ export const sheetScreen: Screen = (el) => {
     const { pageWmm: w, pageHmm: hmm } = pageForms(cfg);
     // The half millimetre stops a blank second page from rounding.
     pageStyle.textContent = `@page { size: ${w}mm ${hmm}mm; margin: 0 } :root { --page-w: ${w}mm; --page-h: ${hmm - 0.5}mm }`;
-    preview.innerHTML = renderSheetSvg(cfg, title.value); // the generator escapes the title
+    const quiz = state.quiz;
+    const sets = quiz?.orderB && cfg.questions === quiz.key.length ? (['A', 'B'] as const) : [undefined];
+    preview.innerHTML = sets.map((s) => renderSheetSvg(cfg, title.value, s)).join(''); // the generator escapes the title
+    if (quiz?.orderB && !sets[0])
+      preview.prepend(h('p', { class: 'warn no-print' }, `No Set A or Set B mark: ${quiz.id} has ${quiz.key.length} items.`));
   };
   title.addEventListener('input', render);
   count.addEventListener('input', render);

@@ -4,7 +4,7 @@ import type { SheetConfig } from '../geometry';
 import type { Mark } from '../scoring';
 import { renderSheetSvg } from '../sheet/generator';
 import { getCv, loadOpenCv } from './opencv';
-import { gradeImage } from './pipeline';
+import { gradeImage, type GradeResult } from './pipeline';
 import { renderFilledForm, type Rgba } from './testFixtures';
 
 const cfg: SheetConfig = { questions: 50, choices: 5, paper: 'short', perPage: 4 };
@@ -179,5 +179,27 @@ describe('a sheet that does not match the key', () => {
     await loadOpenCv();
     const printed = renderFilledForm({ ...cfg, questions: 45 }, [{ q: 1, choice: 'A' }]);
     expect(gradeImage(printed, cfg, key)).toEqual({ error: 'not_detected' });
+  });
+});
+
+describe('a quiz with two sets', () => {
+  const order = Array.from({ length: 50 }, (_, i) => 50 - i);
+  const photo = (img: Rgba) => shoot(img, 1200, 1500, [[250, 90], [1040, 190], [940, 1330], [70, 1180]]);
+  const graded = (img: Rgba) => gradeImage(img, cfg, key, order) as Extract<GradeResult, { image: unknown }>;
+  const a = order.map((_, i) => ({ q: i + 1, choice: key[i] as string }));
+  const b = order.map((q, i) => ({ q: i + 1, choice: key[q - 1] as string }));
+  beforeAll(() => loadOpenCv());
+
+  test.each(['short', 'long'] as const)('a Set B sheet scores the same as Set A (%s bond)', (paper) => {
+    const sheet = { ...cfg, paper };
+    const ra = graded(photo(renderFilledForm(sheet, a, 8, 'PRELIM', 'A')));
+    const rb = graded(photo(renderFilledForm(sheet, b, 8, 'PRELIM', 'B')));
+    expect([ra.set, rb.set]).toEqual(['A', 'B']);
+    expect(rb.answers).toEqual(ra.answers);
+    expect(rb.grade.score).toBe(50);
+  });
+
+  test('a sheet without a set bubble is not taken as Set A', () => {
+    expect(graded(renderFilledForm(cfg, [{ q: 1, choice: 'A' }])).set).toBeNull();
   });
 });

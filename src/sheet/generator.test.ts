@@ -33,6 +33,12 @@ describe('renderSheetSvg', () => {
     for (const letter of 'ABCDE') expect(count(svg, new RegExp(`class="choice"[^>]*>${letter}<`, 'g'))).toBe(20 * 4);
   });
 
+  test('marks the set only when asked', () => {
+    expect(count(renderSheetSvg(cfg, '', 'B'), />SET B</g)).toBe(4);
+    expect(count(renderSheetSvg(cfg, '', 'B'), /data-set="B"[^>]*fill="#000"/g)).toBe(4);
+    expect(svg).not.toContain('data-set');
+  });
+
   test('is sized in real millimetres so it prints at scale', () => {
     expect(svg).toContain('width="216mm" height="279mm" viewBox="0 0 216 279"');
   });

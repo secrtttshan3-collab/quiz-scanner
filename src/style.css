@@ -38,4 +38,5 @@ th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
   main { max-width: none; padding: 0; }
   .scroll { overflow: visible; }
   .preview svg { width: var(--page-w); height: var(--page-h); border: 0; display: block; }
+  .preview svg + svg { break-before: page; }
 }

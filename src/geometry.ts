@@ -1,4 +1,6 @@
 // Single source of truth for the printed form: the generator draws it, the reader samples it.
+import type { SetId } from './sets';
+
 export type SheetConfig = { questions: number; choices: 5; paper: 'short' | 'long'; perPage: 4 };
 export type Pt = { x: number; y: number };
 export type BubbleCell = { q: number; choice: 0 | 1 | 2 | 3 | 4; center: Pt; r: number };
@@ -67,6 +69,14 @@ export function layout(cfg: SheetConfig): FormLayout {
     nameLine: { from: place(cfg, 25, 18), to: place(cfg, 94, 18) },
     bubbles,
   };
+}
+
+/** Printed filled on one side, so the reader knows which set a sheet is. In the clear strip below the answers. */
+export function setBubbles(cfg: SheetConfig): { set: SetId; center: Pt; r: number }[] {
+  return [
+    { set: 'A', center: place(cfg, 62, 131), r: BUBBLE_R_MM },
+    { set: 'B', center: place(cfg, 74, 131), r: BUBBLE_R_MM },
+  ];
 }
 
 /** Solid bar beside the top-left mark: tells the reader which way up the sheet is. */

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from 'vitest';
+import { state } from '../state';
 import { sheetScreen } from './sheet';
 
 const mount = () => {
@@ -32,6 +33,16 @@ describe('sheet screen', () => {
     const { el, set } = mount();
     set('select', 'long');
     expect(el.querySelector('style')!.textContent).toContain('216mm 330mm');
+  });
+
+  test('prints a page per set, only for the item count of that quiz', () => {
+    state.quiz = { id: 'Q', key: ['A', 'B'], orderB: [2, 1] };
+    const { el, set } = mount();
+    expect(el.querySelectorAll('.preview svg')).toHaveLength(2);
+    set('input[type=number]', '3');
+    expect(el.querySelectorAll('.preview svg')).toHaveLength(1);
+    expect(el.querySelector('.preview')!.textContent).toContain('Set B');
+    state.quiz = null;
   });
 
   test('refuses more than 50 items', () => {
