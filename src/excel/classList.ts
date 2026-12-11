@@ -16,8 +16,8 @@ export const cleanName = (line: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** A score the teacher typed, as opposed to a formula that works from other cells. */
-const typed = (cell: ExcelJS.Cell) => (cell.formula ? !/[A-Z]\$?\d/i.test(cell.formula) : cell.value != null && cell.value !== '');
+/** A formula that works from other cells, not a sum typed by hand such as =40+5. */
+const refers = (cell: ExcelJS.Cell) => !!cell.formula && /[A-Z]\$?\d/i.test(cell.formula);
 
 async function load(buf: ArrayBuffer) {
   const wb = new ExcelJS.Workbook();
@@ -37,12 +37,27 @@ async function load(buf: ArrayBuffer) {
   };
   const last = Math.min(...TERMS.map((t) => lastNumbered(sheets.get(t)!)));
 
+  // A column mostly made of formulas is computed. A lone formula elsewhere is one student's score.
+  const computed = new Set(
+    TERMS.flatMap((t) =>
+      TARGET_COLS.filter((c) => {
+        let n = 0;
+        for (let row = FIRST_STUDENT_ROW; row <= last; row++) if (refers(sheets.get(t)!.getCell(`${c}${row}`))) n++;
+        return n > (last - FIRST_STUDENT_ROW + 1) / 2;
+      }).map((c) => `${t} ${c}`),
+    ),
+  );
+  const scored = (term: string, col: string, row: number) => {
+    const cell = sheets.get(term)!.getCell(`${col}${row}`);
+    return refers(cell) ? !computed.has(`${term} ${col}`) : !!cell.formula || (cell.value != null && cell.value !== '');
+  };
+
   const cellOf = (sheet: string, row: number) => sheets.get(sheet)!.getCell(`B${row + OFFSET[sheet]}`);
   const rows: ClassRow[] = [];
   const problems: string[] = [];
   for (let row = FIRST_STUDENT_ROW; row <= last; row++) {
     const name = textOf(cellOf('prelim', row).value).trim();
-    const scores = TERMS.flatMap((t) => TARGET_COLS.filter((c) => typed(sheets.get(t)!.getCell(`${c}${row}`))).map((c) => `${t} ${c}`));
+    const scores = TERMS.flatMap((t) => TARGET_COLS.filter((c) => scored(t, c, row)).map((c) => `${t} ${c}`));
     let named = false;
     for (const sheet of names) {
       const cell = cellOf(sheet, row);
@@ -54,7 +69,7 @@ async function load(buf: ArrayBuffer) {
     }
     rows.push({ row, name, scores, free: !named && !scores.length });
   }
-  return { sheets, names, cellOf, rows, problems };
+  return { sheets, names, cellOf, scored, rows, problems };
 }
 
 export async function readClassList(buf: ArrayBuffer): Promise<{ rows: ClassRow[]; problems: string[] }> {
@@ -65,7 +80,7 @@ export async function readClassList(buf: ArrayBuffer): Promise<{ rows: ClassRow[
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export async function writeClassList(buf: ArrayBuffer, changes: Change[]): Promise<Uint8Array> {
-  const { sheets, names, cellOf, rows, problems } = await load(buf);
+  const { sheets, names, cellOf, scored, rows, problems } = await load(buf);
   if (problems.length) throw new Error(`The sheets disagree about who is on a row: ${problems.join('; ')}`);
 
   const after = new Map(rows.map((r) => [r.row, r.name]));
@@ -88,6 +103,16 @@ export async function writeClassList(buf: ArrayBuffer, changes: Change[]): Promi
   );
   if (wrong.length) throw new Error(`These name cells hold a formula for another row, so fix them in Excel first: ${wrong.join(', ')}`);
 
+  // Emptying such a formula would overwrite it; leaving it would hand its score to the next student on the row.
+  const formulas = edits
+    .filter((e) => !e.to)
+    .flatMap(({ row }) =>
+      TERMS.flatMap((t) =>
+        TARGET_COLS.filter((c) => scored(t, c, row) && refers(sheets.get(t)!.getCell(`${c}${row}`))).map((c) => `${t}!${c}${row}`),
+      ),
+    );
+  if (formulas.length) throw new Error(`These scores are formulas, so clear them in Excel before removing: ${formulas.join(', ')}`);
+
   const zip = await JSZip.loadAsync(buf);
   let droppedFormula = false;
   for (const sheet of names) {
@@ -102,7 +127,7 @@ export async function writeClassList(buf: ArrayBuffer, changes: Change[]): Promi
       });
       if (to || !term) continue;
       for (const col of TARGET_COLS) {
-        if (!typed(sheets.get(term)!.getCell(`${col}${row}`))) continue;
+        if (!scored(term, col, row)) continue;
         xml = editCell(xml, col, row, (inner) => {
           if (/<f\s[^>]*\bref=/.test(inner)) throw new Error(`${term}!${col}${row} holds a formula other cells share`);
           droppedFormula ||= inner.includes('<f');

@@ -109,3 +109,17 @@ test('cleanName', () => {
   expect(cleanName('3) Reyes, Jose')).toBe('Reyes, Jose');
   expect(cleanName('7')).toBe('');
 });
+
+test('a one-off formula typed as a score blocks the removal instead of staying for the next student', async () => {
+  const scored = await patch(named, 'midterm', { S8: '=$S$7-5' });
+  expect((await readClassList(scored)).rows[0].scores).toEqual(['midterm S']);
+  await expect(writeClassList(scored, [{ row: 8, from: JUAN, to: '' }])).rejects.toThrow('midterm!S8');
+  await writeClassList(scored, [{ row: 8, from: JUAN, to: 'Dela Cruz, John' }]); // a rename is still fine
+});
+
+test('a column filled with formulas is not anybody\'s score', async () => {
+  const cells = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`C${8 + i}`, `=D${8 + i}`]));
+  const filled = await patch(named, 'final', cells);
+  expect((await readClassList(filled)).rows[2]).toEqual({ row: 10, name: '', scores: [], free: true });
+  await writeClassList(filled, [{ row: 8, from: JUAN, to: '' }]);
+});
