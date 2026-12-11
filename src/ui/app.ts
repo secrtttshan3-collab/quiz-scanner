@@ -3,6 +3,7 @@ import { ROUTES, renderNav, type Route } from './nav';
 import { analysisScreen } from './screens/analysis';
 import { attendanceScreen } from './screens/attendance';
 import { bonusScreen } from './screens/bonus';
+import { classListScreen } from './screens/classList';
 import { captureScreen } from './screens/capture';
 import { examScreen } from './screens/exam';
 import { keyScreen } from './screens/key';
@@ -23,6 +24,7 @@ const SCREENS: Record<Route, Screen> = {
   attendance: attendanceScreen,
   bonus: bonusScreen,
   exam: examScreen,
+  classlist: classListScreen,
 };
 
 export function mountApp(root: HTMLElement): void {

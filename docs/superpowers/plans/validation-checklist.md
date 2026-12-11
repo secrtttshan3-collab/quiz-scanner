@@ -93,3 +93,11 @@ Checked by machine: reading a made-up exam spreadsheet, the preview ticks, and w
 - [ ] Download the real exam spreadsheet from Google Sheets and open it on the Online exam screen.
 - [ ] Count how many names match your class list without picking by hand.
 - [ ] Write one exam to a **copy** of the class record and compare a few scores with the exam app, including any with manually graded items.
+
+# Phase 5 validation
+
+Checked by machine: names reaching all five sheets, blocked formulas, removal, backup, attendance following a new name.
+
+- [ ] On a **copy** of the real class record, add, fix and remove one student on the Class list screen.
+- [ ] Open the copy in Excel: no repair message, and names and grades are right on prelim, midterm, semi, final and gradesheets.
+- [ ] If the save is blocked, note which cells it lists.
