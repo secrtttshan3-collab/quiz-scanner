@@ -10,7 +10,7 @@ import { workbookPicker } from '../workbook';
 const block = (col: TargetCol) => (col === 'S' ? 'major exam' : col >= 'L' ? 'performance task' : 'class standing');
 
 /** A freshly written score carries no attendance bonus, so the points become available again. */
-async function returnBonus(classId: string, term: Term, col: TargetCol, names: string[]): Promise<void> {
+export async function returnBonus(classId: string, term: Term, col: TargetCol, names: string[]): Promise<void> {
   const students = new Set(names.map(normalizeName));
   const used = (await allBonuses()).filter((b) => b.classId === classId && b.term === term && b.col === col && students.has(b.student));
   await saveBonuses([], used);

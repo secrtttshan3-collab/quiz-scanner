@@ -85,3 +85,11 @@ Checked by machine on 48 real scans (one scanner PDF): 46 read in the built app,
 - [ ] **1. Print** the new sheet at 100% / "Actual size". The corner squares must print whole.
 - [ ] **2. Real exam.** Enter the key, load the scanner PDF, and compare a few scores with hand checking.
 - [ ] **3. Cutting and scanning.** Leave some white around the corner squares when the scanner app crops.
+
+# Phase 4 validation
+
+Checked by machine: reading a made-up exam spreadsheet, the preview ticks, and writing with a backup.
+
+- [ ] Download the real exam spreadsheet from Google Sheets and open it on the Online exam screen.
+- [ ] Count how many names match your class list without picking by hand.
+- [ ] Write one exam to a **copy** of the class record and compare a few scores with the exam app, including any with manually graded items.

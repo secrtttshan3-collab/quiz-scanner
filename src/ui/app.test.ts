@@ -9,7 +9,7 @@ describe('mountApp', () => {
   test('renders the navigation', () => {
     mountApp(root);
     expect([...root.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toEqual([
-      '#/sheet', '#/key', '#/capture', '#/review', '#/write', '#/analysis', '#/attendance', '#/bonus',
+      '#/sheet', '#/key', '#/capture', '#/review', '#/write', '#/analysis', '#/attendance', '#/bonus', '#/exam',
     ]);
   });
 
