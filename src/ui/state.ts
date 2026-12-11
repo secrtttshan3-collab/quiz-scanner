@@ -5,6 +5,7 @@ import type { SheetConfig } from '../geometry';
 import type { GradeResult } from '../omr/pipeline';
 import type { Gray } from '../omr/read';
 import { score, type AnswerKey, type Mark } from '../scoring';
+import { printedAt, toA, type SetId } from '../sets';
 import { loadKey } from '../store/mapping';
 
 export type Quiz = { id: string; key: AnswerKey; orderB?: number[] };
@@ -56,6 +57,21 @@ export function openFlags(sheet: SessionSheet): number[] {
   return sheet.result.grade.perItem.flatMap((p, i) => (p === 'flagged' && !sheet.resolved.has(i) ? [i] : []));
 }
 
+/** A two-set sheet whose set could not be read: it has no score yet. */
+export const needsSet = (sheet: SessionSheet): boolean => !('error' in sheet.result) && sheet.result.set === null;
+
+/** The marks belong to printed positions; changing the set changes which question each one answers. */
+export function chooseSet(sheet: SessionSheet, set: SetId): void {
+  const { quiz } = state;
+  const { result } = sheet;
+  if (!quiz?.orderB || 'error' in result) return;
+  const order = quiz.orderB, from = result.set;
+  const answers = [...result.answers];
+  answers.forEach((_, i) => (answers[toA(i, set, order)] = result.answers[toA(i, from, order)]));
+  sheet.resolved = new Set([...sheet.resolved].map((a) => toA(printedAt(a, from, order), set, order)));
+  Object.assign(result, { set, answers, grade: score(answers, quiz.key) });
+}
+
 /** What would be written, and everything that has to be settled first. */
 export function writePlan(sheets: SessionSheet[]) {
   const items: WriteItem[] = [];
@@ -71,8 +87,9 @@ export function writePlan(sheets: SessionSheet[]) {
     const key = normalizeName(sheet.student);
     if (seen.has(key)) duplicates.push(sheet.student);
     seen.add(key);
-    if (openFlags(sheet).length) unresolved.push(sheet.student);
-    items.push({ name: sheet.student, score: sheet.result.grade.score });
+    const noSet = needsSet(sheet);
+    if (noSet || openFlags(sheet).length) unresolved.push(sheet.student);
+    if (!noSet) items.push({ name: sheet.student, score: sheet.result.grade.score });
   }
   return { items, unassigned, unresolved, duplicates };
 }

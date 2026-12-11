@@ -8,7 +8,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { readRoster } from '../../excel/classRecord';
 import { score, type Mark } from '../../scoring';
 import { getMapping } from '../../store/mapping';
-import { state, type SessionSheet } from '../state';
+import { state, writePlan, type SessionSheet } from '../state';
 import { fakeFile } from '../testFiles';
 import { writeScreen } from './write';
 
@@ -74,4 +74,10 @@ describe('write screen', () => {
     el.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
     expect(button().disabled).toBe(false);
   });
+});
+
+test('a sheet whose set is unknown is not written', () => {
+  const s = sheet('one.jpg', 'Santos, Maria', ['A', 'B', 'C']);
+  if ('answers' in s.result) s.result.set = null;
+  expect(writePlan([s])).toMatchObject({ items: [], unresolved: ['Santos, Maria'] });
 });

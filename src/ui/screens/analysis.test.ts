@@ -52,3 +52,14 @@ describe('item analysis screen', () => {
     await vi.waitFor(async () => expect(await allAnalyses()).toEqual([]));
   });
 });
+
+test('waits for the set of every sheet', async () => {
+  state.quiz = { id: 'Quiz 3', key, orderB: [2, 1] };
+  const s = sheet(['A', 'B'], 1);
+  delete s.student;
+  if ('answers' in s.result) s.result.set = null;
+  state.sheets = [s];
+  mount();
+  await vi.waitFor(() => expect(el.textContent).toContain('need a set chosen'));
+  expect(el.querySelector('table')).toBeNull();
+});

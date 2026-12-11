@@ -2,9 +2,10 @@ import { normalizeName } from '../../excel/classRecord';
 import { layout } from '../../geometry';
 import { locate, type Gray } from '../../omr/read';
 import type { Mark } from '../../scoring';
+import { printedAt } from '../../sets';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { openFlags, readConfig, resolveItem, state, type SessionSheet } from '../state';
+import { chooseSet, needsSet, openFlags, readConfig, resolveItem, state, type SessionSheet } from '../state';
 import { workbookPicker } from '../workbook';
 
 const SUGGESTIONS = 8;
@@ -86,9 +87,18 @@ export const reviewScreen: Screen = (el) => {
       if (full.open && full.childElementCount === 1) full.append(whole(result.image, 432, 'Scanned sheet'));
     });
 
-    const flagged = result.grade.perItem.flatMap((p, i) => (p === 'flagged' || sheet.resolved.has(i) ? [i] : []));
+    // Items are held in Set A order but named and cropped by the number printed on this sheet.
+    const order = state.quiz?.orderB;
+    const printed = (i: number) => printedAt(i, result.set, order);
+    const unread = needsSet(sheet);
+    const flagged = unread
+      ? []
+      : result.grade.perItem
+          .flatMap((p, i) => (p === 'flagged' || sheet.resolved.has(i) ? [i] : []))
+          .sort((a, b) => printed(a) - printed(b));
     const flags = flagged.map((i) => {
-      const first = centers[i * 5], last = centers[i * 5 + 4];
+      const no = printed(i) + 1;
+      const first = centers[(no - 1) * 5], last = centers[(no - 1) * 5 + 4];
       const settled = sheet.resolved.has(i);
       const mark = result.answers[i];
       const choose = (value: Mark, label: string) =>
@@ -109,14 +119,29 @@ export const reviewScreen: Screen = (el) => {
       return h(
         'div',
         { class: 'flag' },
-        h('strong', {}, `Item ${i + 1}`),
-        crop(result.image, (first.x - 7) * sx, (first.y - 2.2) * sy, (last.x - first.x + 10) * sx, 4.4 * sy, 260, `Bubbles of item ${i + 1}`),
+        h('strong', {}, `Item ${no}`),
+        crop(result.image, (first.x - 7) * sx, (first.y - 2.2) * sy, (last.x - first.x + 10) * sx, 4.4 * sy, 260, `Bubbles of item ${no}`),
         ...[...'ABCDE'].map((letter) => choose(letter as Mark, letter)),
         choose('blank', 'No answer'),
       );
     });
 
-    const open = openFlags(sheet);
+    const open = unread ? [] : openFlags(sheet);
+    const setButton = (set: 'A' | 'B') =>
+      h(
+        'button',
+        {
+          type: 'button',
+          'aria-pressed': String(result.set === set),
+          class: result.set === set ? 'primary' : '',
+          onclick: () => {
+            chooseSet(sheet, set);
+            state.unsaved = true;
+            redraw();
+          },
+        },
+        `Set ${set}`,
+      );
     const blanks = open.filter((i) => result.answers[i] === 'blank');
     const twice = sheet.student && state.sheets.some((s) => s !== sheet && s.student === sheet.student);
 
@@ -124,7 +149,10 @@ export const reviewScreen: Screen = (el) => {
       'article',
       { class: 'sheet-card' },
       h('h2', {}, title),
-      h('p', {}, h('strong', {}, `${result.grade.score} / ${questions}`), open.length ? ` · ${open.length} to check` : ''),
+      unread
+        ? h('p', { class: 'warn' }, 'The set could not be read. Choose it to see the score.')
+        : h('p', {}, h('strong', {}, `${result.grade.score} / ${questions}`), open.length ? ` · ${open.length} to check` : ''),
+      order && h('p', {}, setButton('A'), ' ', setButton('B')),
       crop(result.image, 10 * sx, (name.from.y - 7) * sy, (L.widthMm - 20) * sx, 9 * sy, 440, 'Handwritten name'),
       assign(sheet),
       twice && h('p', { class: 'warn' }, 'This student is also on another sheet.'),

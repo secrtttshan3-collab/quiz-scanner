@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Mark } from '../../scoring';
 import { score } from '../../scoring';
-import { state, type SessionSheet } from '../state';
+import { chooseSet, state, type SessionSheet } from '../state';
 import { reviewScreen } from './review';
 
 const key: Mark[] = ['A', 'B', 'C'];
@@ -106,5 +106,40 @@ describe('review screen', () => {
     remove();
     expect(state.sheets.map((s) => s.label)).toEqual(['two.jpg', 'bad.jpg']);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('review screen with two sets', () => {
+  const read = (answers: Mark[], set: 'A' | 'B' | null): SessionSheet => {
+    const s = sheet('x.jpg', answers);
+    return { ...s, result: { ...(s.result as { answers: Mark[]; grade: ReturnType<typeof score>; image: typeof image }), set } };
+  };
+  const button = (el: HTMLElement, text: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === text)!;
+  beforeEach(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+    state.quiz = { id: 'Q', key, orderB: [3, 1, 2] };
+    state.workbook = null;
+  });
+
+  test('no score and no flags until the set is chosen', () => {
+    state.sheets = [read(['C', 'A', 'blank'], null)];
+    const el = mount();
+    expect(el.textContent).not.toContain('/ 3');
+    expect(el.querySelectorAll('.flag')).toHaveLength(0);
+    button(el, 'Set B').click();
+    expect(el.textContent).toContain('2 / 3');
+    expect(button(el, 'Set B').getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('.flag strong')!.textContent).toBe('Item 3');
+  });
+
+  test('flags carry the printed item number and keep their answer when the set changes', () => {
+    state.sheets = [read(['A', 'ambiguous', 'C'], 'B')];
+    const el = mount();
+    expect(el.querySelector('.flag strong')!.textContent).toBe('Item 3');
+    [...el.querySelector('.flag')!.querySelectorAll('button')].find((b) => b.textContent === 'B')!.click();
+    chooseSet(state.sheets[0], 'A');
+    const { result, resolved } = state.sheets[0];
+    expect('answers' in result && result.answers).toEqual(['C', 'A', 'B']);
+    expect(resolved).toEqual(new Set([2]));
   });
 });

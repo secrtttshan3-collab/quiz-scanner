@@ -4,7 +4,7 @@ import { localDate } from '../../attendance';
 import { allAnalyses, deleteAnalysis, saveAnalysis, type Analysis } from '../../store/records';
 import type { Screen } from '../app';
 import { download, h } from '../dom';
-import { openFlags, state } from '../state';
+import { needsSet, openFlags, state } from '../state';
 
 const HEADINGS = ['Item', 'Key', 'Correct', 'A', 'B', 'C', 'D', 'E', 'blank', 'Discrim.', ''];
 
@@ -57,6 +57,9 @@ export const analysisScreen: Screen = (el) => {
     const quiz = state.quiz;
     const read = state.sheets.flatMap((s) => ('error' in s.result ? [] : [s.result.answers]));
     if (!quiz || !read.length) return [h('p', {}, 'No scanned quiz right now. ', h('a', { href: '#/capture' }, 'Go to Scan'))];
+    const unread = state.sheets.filter(needsSet).length;
+    if (unread)
+      return [h('p', { class: 'warn' }, `Sheets that need a set chosen: ${unread}. `, h('a', { href: '#/review' }, 'Go to Review'))];
     const flags = state.sheets.reduce((sum, s) => sum + openFlags(s).length, 0);
     if (flags)
       return [h('p', { class: 'warn' }, `${flags} flagged item${flags === 1 ? '' : 's'} to check first. `, h('a', { href: '#/review' }, 'Go to Review'))];

@@ -3,7 +3,7 @@ import { gradeImage, type GradeResult, type ImageDataLike } from '../../omr/pipe
 import type { Gray } from '../../omr/read';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { openFlags, readConfig, state, type Quiz } from '../state';
+import { needsSet, openFlags, readConfig, state, type Quiz } from '../state';
 
 const MAX_BATCH = 100;
 const MAX_SIDE = 2000;
@@ -31,11 +31,12 @@ function addSheet(label: string, img: ImageDataLike, result: GradeResult): strin
   state.sheets.push(sheet);
   state.unsaved = true;
   if ('error' in result) return `${label}: sheet not found. Retake it flat, one sheet only, all four corner squares visible, matching the key’s item count.`;
+  if (needsSet(sheet)) return `${label}: set not read, choose it in Review`;
   const flags = openFlags(sheet).length;
   return `${label}: ${result.grade.score} / ${result.grade.perItem.length}${flags ? ` · ${flags} to check` : ''}`;
 }
 
-const grade = (img: ImageDataLike, quiz: Quiz) => gradeImage(img, readConfig(quiz.key.length), quiz.key);
+const grade = (img: ImageDataLike, quiz: Quiz) => gradeImage(img, readConfig(quiz.key.length), quiz.key, quiz.orderB);
 
 export const captureScreen: Screen = (el) => {
   const quiz = state.quiz;
@@ -96,7 +97,7 @@ export const captureScreen: Screen = (el) => {
     if (video.videoWidth) {
       const img = pixels(video, video.videoWidth, video.videoHeight);
       const result = grade(img, quiz);
-      const seen = 'error' in result ? '' : result.answers.join();
+      const seen = 'error' in result ? '' : `${result.set} ${result.answers.join()}`;
       // Accept only two identical readings in a row, so a moving or blurred frame is not recorded.
       if (seen && seen === previous) {
         const text = addSheet(`Camera sheet ${++count}`, img, result);

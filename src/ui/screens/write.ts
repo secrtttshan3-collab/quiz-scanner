@@ -136,7 +136,7 @@ export const writeScreen: Screen = (el) => {
                 '. Continue.',
             ),
           ),
-        warn('Check the flagged items in Review first', plan.unresolved),
+        warn('Check the flagged items or set in Review first', plan.unresolved),
         warn('Two sheets are assigned to', plan.duplicates),
         warn('Not on this term’s roster (or the name appears twice), will not be written', unmatched),
         warn('No student chosen, will not be written', plan.unassigned),
