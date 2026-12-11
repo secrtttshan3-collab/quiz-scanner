@@ -1,6 +1,7 @@
 // Attendance, class lists and used bonus points. Kept on this device only.
 import type { Meeting, Roster } from '../attendance';
-import type { TargetCol, Term } from '../excel/classRecord';
+import type { Change } from '../excel/classList';
+import { normalizeName, type TargetCol, type Term } from '../excel/classRecord';
 import type { Mark } from '../scoring';
 import { del, getAll, put } from './db';
 
@@ -57,6 +58,35 @@ export async function saveBonuses(keep: BonusEntry[], drop: BonusKey[]): Promise
   if (keep.length || drop.length) touch();
 }
 export const allBonuses = () => getAll<BonusEntry>('bonuses');
+
+/**
+ * Moves one class's attendance and bonus records to the students' new names, all at once so swapped names work.
+ * `keep` holds names two students shared: their records cannot be told apart, so they stay.
+ */
+export async function renameStudents(classId: string, changes: Change[], keep: string[]): Promise<void> {
+  const moves = new Map(
+    changes
+      .filter((c) => c.from && !keep.includes(normalizeName(c.from)))
+      .map((c) => [normalizeName(c.from), normalizeName(c.to)] as const),
+  );
+
+  for (const m of await allMeetings()) {
+    if (m.classId !== classId) continue;
+    const renamed = [...moves].filter(([from, to]) => to && from !== to);
+    if (!renamed.some(([from, to]) => from in m.marks || to in m.marks)) continue;
+    const marks = { ...m.marks };
+    for (const [from, to] of renamed) {
+      delete marks[from];
+      delete marks[to];
+    }
+    for (const [from, to] of renamed) if (Object.hasOwn(m.marks, from)) marks[to] = m.marks[from];
+    await saveMeeting({ ...m, marks });
+  }
+
+  const old = (await allBonuses()).filter((b) => b.classId === classId && moves.has(b.student));
+  const moved = old.filter((b) => moves.get(b.student)).map((b) => ({ ...b, student: moves.get(b.student)! }));
+  await saveBonuses(moved, old);
+}
 
 /** A quiz's results for one section: answers only, no names. */
 export type Analysis = { title: string; section: string; date: string; key: Mark[]; answers: Mark[][] };
