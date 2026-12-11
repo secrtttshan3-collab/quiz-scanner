@@ -1,15 +1,26 @@
 import type { TargetCol, Term } from '../excel/classRecord';
 import type { AnswerKey } from '../scoring';
-import { get, put } from './db';
+import { del, get, getAllKeys, put } from './db';
 
 export type Mapping = { workbookId: string; quizId: string; term: Term; col: TargetCol };
 
 const mappingKey = (workbookId: string, quizId: string) => JSON.stringify([workbookId, quizId]);
 
-export async function saveKey(id: string, key: AnswerKey): Promise<void> {
-  await put('keys', id, key);
+export type SavedKey = { key: AnswerKey; orderB?: number[] };
+
+// A one-set key is stored as a bare list, as keys saved before sets existed are.
+export async function saveKey(id: string, key: AnswerKey, orderB?: number[]): Promise<void> {
+  await put('keys', id, orderB ? { key, orderB } : key);
 }
-export const loadKey = (id: string) => get<AnswerKey>('keys', id);
+export async function loadKey(id: string): Promise<SavedKey | undefined> {
+  const saved = await get<AnswerKey | SavedKey>('keys', id);
+  return Array.isArray(saved) ? { key: saved } : saved;
+}
+export const listKeys = async (): Promise<(SavedKey & { id: string })[]> =>
+  Promise.all((await getAllKeys('keys')).map(async (id) => ({ id: String(id), ...(await loadKey(String(id)))! })));
+export async function deleteKey(id: string): Promise<void> {
+  await del('keys', id);
+}
 
 export async function saveMapping(m: Mapping): Promise<void> {
   await put('mappings', mappingKey(m.workbookId, m.quizId), m);

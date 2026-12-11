@@ -34,8 +34,8 @@ describe('key screen', () => {
     save();
     await vi.waitFor(() => expect(state.quiz?.id).toBe('Quiz 1'));
     const saved = await loadKey('Quiz 1');
-    expect(saved).toHaveLength(50);
-    expect(saved!.slice(0, 3)).toEqual(['B', 'C', 'D']);
+    expect(saved!.key).toHaveLength(50);
+    expect(saved!.key.slice(0, 3)).toEqual(['B', 'C', 'D']);
   });
 
   test('will not save a key with gaps', async () => {

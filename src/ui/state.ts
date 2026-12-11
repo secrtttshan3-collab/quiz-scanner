@@ -7,7 +7,7 @@ import type { Gray } from '../omr/read';
 import { score, type AnswerKey, type Mark } from '../scoring';
 import { loadKey } from '../store/mapping';
 
-export type Quiz = { id: string; key: AnswerKey };
+export type Quiz = { id: string; key: AnswerKey; orderB?: number[] };
 export type SessionSheet = {
   label: string;
   result: GradeResult;
@@ -30,7 +30,8 @@ export const readConfig = (questions: number): SheetConfig => ({ questions, choi
 const STORAGE = 'omr-quiz';
 
 export function setQuiz(quiz: Quiz): void {
-  const sameSheets = state.quiz?.id === quiz.id && state.quiz.key.length === quiz.key.length;
+  const sameSheets =
+    state.quiz?.id === quiz.id && state.quiz.key.length === quiz.key.length && String(state.quiz.orderB) === String(quiz.orderB);
   if (!sameSheets) state.sheets = []; // scans of another quiz must never be written under this one
   state.quiz = quiz;
   localStorage.setItem(STORAGE, quiz.id);
@@ -39,8 +40,8 @@ export function setQuiz(quiz: Quiz): void {
 
 export async function restoreQuiz(): Promise<void> {
   const id = localStorage.getItem(STORAGE);
-  const key = id ? await loadKey(id) : undefined;
-  if (id && key) state.quiz = { id, key };
+  const saved = id ? await loadKey(id) : undefined;
+  if (id && saved) state.quiz = { id, ...saved };
 }
 
 export function resolveItem(sheet: SessionSheet, index: number, mark: Mark): void {

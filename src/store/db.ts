@@ -30,3 +30,4 @@ export const put = (store: Store, key: string, value: unknown) => run(store, 're
 export const get = <T>(store: Store, key: string) => run<T | undefined>(store, 'readonly', (s) => s.get(key));
 export const del = (store: Store, key: string) => run(store, 'readwrite', (s) => s.delete(key));
 export const getAll = <T>(store: Store) => run<T[]>(store, 'readonly', (s) => s.getAll());
+export const getAllKeys = (store: Store) => run<IDBValidKey[]>(store, 'readonly', (s) => s.getAllKeys());

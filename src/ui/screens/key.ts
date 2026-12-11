@@ -43,8 +43,8 @@ export const keyScreen: Screen = (el) => {
   name.addEventListener('change', async () => {
     const saved = await loadKey(name.value.trim());
     if (!saved) return;
-    chosen.splice(0, chosen.length, ...saved);
-    count.value = String(saved.length);
+    chosen.splice(0, chosen.length, ...saved.key);
+    count.value = String(saved.key.length);
     render();
     status.textContent = 'Loaded the saved key for this quiz.';
   });

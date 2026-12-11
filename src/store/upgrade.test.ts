@@ -17,6 +17,6 @@ test('upgrading from the Phase 1 database keeps answer keys', async () => {
   });
   const { loadKey } = await import('./mapping');
   const { allMeetings } = await import('./records');
-  expect(await loadKey('Old')).toEqual(['A']);
+  expect(await loadKey('Old')).toEqual({ key: ['A'] });
   expect(await allMeetings()).toEqual([]);
 });
