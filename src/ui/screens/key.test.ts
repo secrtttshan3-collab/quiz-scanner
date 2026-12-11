@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { loadKey } from '../../store/mapping';
+import { loadKey, saveKey } from '../../store/mapping';
 import { state } from '../state';
 import { keyScreen } from './key';
 
@@ -15,7 +15,7 @@ const mount = () => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   };
   const pick = (q: number, letter: string) => el.querySelector<HTMLInputElement>(`input[name="q${q}"][value="${letter}"]`)!.click();
-  const save = () => el.querySelector<HTMLButtonElement>('button')!.click();
+  const save = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Save key')!.click();
   return { el, type, pick, save };
 };
 
@@ -53,5 +53,75 @@ describe('key screen', () => {
     const { el } = mount();
     expect(el.querySelector<HTMLInputElement>('input[name="quiz"]')!.value).toBe('Quiz 3');
     expect([...el.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].map((r) => r.value)).toEqual(['E', 'D']);
+  });
+});
+
+describe('key screen: sets and the saved list', () => {
+  beforeEach(() => {
+    state.quiz = null;
+    state.sheets = [];
+    localStorage.clear();
+  });
+  const order = (el: HTMLElement, value: string) => {
+    const box = el.querySelector<HTMLInputElement>('input[name="setb"]')!;
+    if (!box.checked) box.click();
+    const text = el.querySelector<HTMLTextAreaElement>('textarea[name="order"]')!;
+    text.value = value;
+    text.dispatchEvent(new Event('input'));
+  };
+  const row = async (el: HTMLElement, name: string, action: 'Open' | 'Delete') => {
+    const find = () => [...el.querySelectorAll('li')].find((li) => li.textContent!.startsWith(name + ' ('));
+    await vi.waitFor(() => expect(find()).toBeDefined());
+    [...find()!.querySelectorAll('button')].find((b) => b.textContent === action)!.click();
+  };
+
+  test('saves the Set B order and shows the Set B key', async () => {
+    const { el, type, pick, save } = mount();
+    type('quiz', 'Sets');
+    type('count', '3');
+    ['A', 'B', 'C'].forEach((l, i) => pick(i + 1, l));
+    order(el, '3,1,2');
+    expect(el.textContent).toContain('Set B key: 1 C, 2 A, 3 B');
+    save();
+    await vi.waitFor(() => expect(state.quiz?.orderB).toEqual([3, 1, 2]));
+    expect((await loadKey('Sets'))!.orderB).toEqual([3, 1, 2]);
+    await vi.waitFor(() => expect(el.textContent).toContain('Sets (3, A/B)'));
+  });
+
+  test('will not save an order that no longer covers every item', async () => {
+    const { el, type, pick, save } = mount();
+    type('quiz', 'Grown');
+    type('count', '3');
+    order(el, '3,1,2');
+    type('count', '4');
+    [1, 2, 3, 4].forEach((q) => pick(q, 'A'));
+    save();
+    expect(el.textContent).toContain('missing 4');
+    expect(await loadKey('Grown')).toBeUndefined();
+  });
+
+  test('opens a saved two-set quiz with its order', async () => {
+    await saveKey('Reuse', ['E', 'D'], [2, 1]);
+    const { el } = mount();
+    await row(el, 'Reuse', 'Open');
+    expect(el.querySelector<HTMLInputElement>('input[name="quiz"]')!.value).toBe('Reuse');
+    expect(el.querySelector<HTMLInputElement>('input[name="count"]')!.value).toBe('2');
+    expect([...el.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].map((r) => r.value)).toEqual(['E', 'D']);
+    expect(el.querySelector<HTMLInputElement>('input[name="setb"]')!.checked).toBe(true);
+    expect(el.querySelector<HTMLTextAreaElement>('textarea[name="order"]')!.value).toBe('2, 1');
+    expect(el.textContent).toContain('Press Save key to use it.');
+  });
+
+  test('deletes only after a yes, and drops the quiz in use', async () => {
+    await saveKey('Gone', ['A']);
+    state.quiz = { id: 'Gone', key: ['A'] };
+    const { el } = mount();
+    window.confirm = () => false;
+    await row(el, 'Gone', 'Delete');
+    expect(await loadKey('Gone')).toBeDefined();
+    window.confirm = () => true;
+    await row(el, 'Gone', 'Delete');
+    await vi.waitFor(() => expect(state.quiz).toBeNull());
+    expect(await loadKey('Gone')).toBeUndefined();
   });
 });

@@ -39,6 +39,13 @@ export function setQuiz(quiz: Quiz): void {
   for (const { result } of state.sheets) if (!('error' in result)) result.grade = score(result.answers, quiz.key);
 }
 
+export function clearQuiz(): void {
+  state.quiz = null;
+  state.sheets = [];
+  state.unsaved = false;
+  localStorage.removeItem(STORAGE);
+}
+
 export async function restoreQuiz(): Promise<void> {
   const id = localStorage.getItem(STORAGE);
   const saved = id ? await loadKey(id) : undefined;

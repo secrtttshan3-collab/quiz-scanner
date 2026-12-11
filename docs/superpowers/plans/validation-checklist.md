@@ -67,3 +67,11 @@ Not checked at all: printing on paper, real photographs, the live camera, the re
 
 Not checked at all: a real phone, sharing the file from a phone, the real file dialogs, opening a bonus-written file in Excel, printing the analysis.
 
+
+# Phase 3a validation
+
+**Your steps** (not checked by machine: paper, real photographs, a real phone)
+
+- [ ] **1. Print both sets.** Save a quiz with a Set B and compare the Set B key on screen with your test paper. Print: one Set A page and one Set B page.
+- [ ] **2. Same knowledge, same score.** Shade one Set A and one Set B sheet with the same answers to the same questions. Photograph both. Each shows its own set and the two scores are equal.
+- [ ] **3. Old sheet.** Scan a sheet without a set mark for a two-set quiz: it must show no score until you choose A or B.
