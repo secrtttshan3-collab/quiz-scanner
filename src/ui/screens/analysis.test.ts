@@ -36,7 +36,7 @@ describe('item analysis screen', () => {
     expect(el.textContent).toContain('Not saved yet');
 
     const section = el.querySelector<HTMLInputElement>('input[name="section"]')!;
-    section.value = 'Criminology 1 ALPHA';
+    section.value = 'BSIT 1-A';
     section.dispatchEvent(new Event('input'));
     click('Save results');
     await vi.waitFor(async () => expect(await allAnalyses()).toHaveLength(1));
@@ -44,7 +44,7 @@ describe('item analysis screen', () => {
 
     state.sheets = [];
     mount();
-    await vi.waitFor(() => expect(el.textContent).toContain('Quiz 2 - Criminology 1 ALPHA'));
+    await vi.waitFor(() => expect(el.textContent).toContain('Quiz 2 - BSIT 1-A'));
     click('Open');
     await vi.waitFor(() => expect(el.querySelectorAll('tbody tr')).toHaveLength(2));
     window.confirm = () => true;

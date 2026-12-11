@@ -103,7 +103,7 @@ Dela, Cy     --         9          -     no score, skipped
 ### 7.4 Item analysis (new screen)
 
 ```
-Quiz 2 - Criminology 1 ALPHA - 40 sheets
+Quiz 2 - BSIT 1-A - 40 sheets
 Item  Key  Correct  A   B   C   D   E  blank  Discrim.
   1    B     92%    1  37   2   0   0    0    0.18 poor
   7    D     28%    4  19   3  11   2    1    0.45 very good   reteach

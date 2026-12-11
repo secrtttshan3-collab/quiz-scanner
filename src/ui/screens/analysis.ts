@@ -66,7 +66,7 @@ export const analysisScreen: Screen = (el) => {
     const kept = saved.find((a) => same(a) && a.section === section.trim()) ?? (section ? undefined : saved.find(same));
     if (kept && !section) section = kept.section;
 
-    const input = h('input', { name: 'section', value: section, maxLength: 60, placeholder: 'e.g. Criminology 1 ALPHA' });
+    const input = h('input', { name: 'section', value: section, maxLength: 60, placeholder: 'e.g. BSIT 1-A' });
     input.addEventListener('input', () => (section = input.value));
     const save = async () => {
       const a = now();
