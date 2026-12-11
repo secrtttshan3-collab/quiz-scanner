@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { renderSheetSvg } from './generator';
 import type { SheetConfig } from '../geometry';
 
-const cfg: SheetConfig = { questions: 20, choices: 5, paper: 'short', perPage: 4 };
+const cfg: SheetConfig = { questions: 20, choices: 4, paper: 'short', perPage: 4 };
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 
 describe('renderSheetSvg', () => {
@@ -11,7 +11,6 @@ describe('renderSheetSvg', () => {
   test('renders perPage forms', () => {
     expect(count(svg, /class="name-line"/g)).toBe(4);
     expect(count(svg, /class="section-line"/g)).toBe(4);
-    expect(count(svg, />Year &amp; Section:</g)).toBe(4);
   });
 
   test('prints the exam title on every form, escaped', () => {
@@ -20,8 +19,8 @@ describe('renderSheetSvg', () => {
   });
 
   test('renders every bubble on every form', () => {
-    expect(count(svg, /<circle data-q/g)).toBe(20 * 5 * 4);
-    expect(count(svg, /<circle data-q="20" data-choice="4"/g)).toBe(4);
+    expect(count(svg, /<circle data-q/g)).toBe(20 * 4 * 4);
+    expect(count(svg, /<circle data-q="20" data-choice="3"/g)).toBe(4);
   });
 
   test('renders four marks per form', () => {
@@ -29,8 +28,12 @@ describe('renderSheetSvg', () => {
     expect(count(svg, /class="orientation"/g)).toBe(4);
   });
 
-  test('A–E labels present per question', () => {
-    for (const letter of 'ABCDE') expect(count(svg, new RegExp(`class="choice"[^>]*>${letter}<`, 'g'))).toBe(20 * 4);
+  test('heads each used column with A-D, and says how to change an answer', () => {
+    // 20 items use two columns, on four forms
+    for (const letter of 'ABCD') expect(count(svg, new RegExp(`class="choice"[^>]*>${letter}<`, 'g'))).toBe(2 * 4);
+    expect(count(svg, />To change an answer, put an X on the wrong bubble and shade the new one\.</g)).toBe(4);
+    expect(count(svg, />Section:</g)).toBe(4);
+    expect(count(svg, />Year:</g)).toBe(4);
   });
 
   test('marks the set only when asked', () => {

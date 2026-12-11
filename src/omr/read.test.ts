@@ -3,11 +3,11 @@ import type { SheetConfig } from '../geometry';
 import { readForm } from './read';
 import { renderFilledForm, toGray, type Fill } from './testFixtures';
 
-const cfg: SheetConfig = { questions: 50, choices: 5, paper: 'short', perPage: 4 };
+const cfg: SheetConfig = { questions: 50, choices: 4, paper: 'short', perPage: 4 };
 const read = (fills: Fill[], c = cfg) => readForm(toGray(renderFilledForm(c, fills)), c).answers;
 
 describe('readForm', () => {
-  const chosen = Array.from({ length: 50 }, (_, i) => 'ABCDE'[(i * 3) % 5]);
+  const chosen = Array.from({ length: 50 }, (_, i) => 'ABCD'[(i * 3) % 4]);
 
   test.each(['short', 'long'] as const)('reads a fully-filled sheet (%s)', (paper) => {
     expect(read(chosen.map((choice, i) => ({ q: i + 1, choice })), { ...cfg, paper })).toEqual(chosen);
@@ -36,7 +36,7 @@ describe('readForm', () => {
   });
 
   test('an erased smudge does not override a firm answer', () => {
-    expect(read([{ q: 1, choice: 'A', darkness: 0.15 }, { q: 1, choice: 'E' }])[0]).toBe('E');
+    expect(read([{ q: 1, choice: 'A', darkness: 0.15 }, { q: 1, choice: 'C' }])[0]).toBe('C');
   });
 
   test('a pencil-grey shade counts', () => {
@@ -47,5 +47,21 @@ describe('readForm', () => {
     const img = toGray(renderFilledForm(cfg, [{ q: 1, choice: 'A' }]));
     img.data = img.data.map((v) => 230 + v / 20);
     expect(readForm(img, cfg).answers.every((a) => a === 'ambiguous')).toBe(true);
+  });
+});
+
+describe('changing an answer with an X', () => {
+  test('the shaded bubble without an X is the answer', () => {
+    expect(read([{ q: 1, choice: 'A', crossed: true }, { q: 1, choice: 'B' }])[0]).toBe('B');
+    expect(read([{ q: 30, choice: 'D', crossed: true }, { q: 30, choice: 'C' }])[29]).toBe('C');
+    expect(read([{ q: 50, choice: 'B', crossed: true }, { q: 50, choice: 'A' }])[49]).toBe('A');
+  });
+
+  test('an X with no new answer is flagged, never counted', () => {
+    expect(read([{ q: 1, choice: 'A', crossed: true }])[0]).toBe('ambiguous');
+  });
+
+  test('a shade that spills over the ring is not an X', () => {
+    expect(read([{ q: 1, choice: 'B', radiusMm: 2.7 }])[0]).toBe('B');
   });
 });

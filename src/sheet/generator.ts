@@ -1,4 +1,7 @@
-import { BUBBLE_R_MM, MARK_MM, layout, orientationBlock, pageForms, place, setBubbles, type SheetConfig } from '../geometry';
+import {
+  EDGE_MARK_MM, MARK_MM, RING_MM, at, columnHeads, edgeMarks, layout, orientationDot, pageForms, setBubbles,
+  type SheetConfig,
+} from '../geometry';
 import type { SetId } from '../sets';
 
 const n = (v: number) => +v.toFixed(3);
@@ -6,50 +9,58 @@ const n = (v: number) => +v.toFixed(3);
 /** One form's contents in mm, origin at its top-left. */
 export function renderForm(cfg: SheetConfig, title = '', set?: SetId): string {
   const L = layout(cfg);
-  const o = orientationBlock(cfg);
-  const rect = (cls: string, cx: number, cy: number, w: number, h: number) =>
-    `<rect class="${cls}" x="${n(cx - w / 2)}" y="${n(cy - h / 2)}" width="${w}" height="${h}" fill="#000"/>`;
+  const dot = orientationDot(cfg);
+  const rect = (cls: string, cx: number, cy: number, size: number) =>
+    `<rect class="${cls}" x="${n(cx - size / 2)}" y="${n(cy - size / 2)}" width="${size}" height="${size}" fill="#000"/>`;
   const text = (x: number, y: number, size: number, body: string, extra = '') =>
-    `<text x="${n(x)}" y="${n(y)}" font-family="Arial, Helvetica, sans-serif" font-size="${size}" ${extra}>${body}</text>`;
+    `<text x="${n(x)}" y="${n(y)}" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="${size}" ${extra}>${body}</text>`;
+  const circle = (data: string, x: number, y: number, r: number, filled = false) =>
+    `<circle ${data} cx="${n(x)}" cy="${n(y)}" r="${r}" fill="${filled ? '#000' : 'none'}" stroke="#000" stroke-width="${RING_MM}"/>`;
+  const line = (cls: string, u1: number, u2: number, v: number) => {
+    const a = at(cfg, u1, v), b = at(cfg, u2, v);
+    return `<line class="${cls}" x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}" stroke="#000" stroke-width="0.3"/>`;
+  };
+  const label = (u: number, v: number, body: string) => text(at(cfg, u, v).x, at(cfg, u, v).y, 3.2, body);
 
-  const name = L.nameLine;
-  const section = place(cfg, 39, 23); // below the name line, clear of the review screen's name crop
   const heading = title.trim();
-  const info = place(cfg, 61, heading ? 13 : 10); // top edge, between the orientation bar and the right mark
+  const note = at(cfg, 480, 972);
   const out = [
     ...(heading
       ? [
           text(
-            info.x,
-            place(cfg, 61, 9).y,
-            n(Math.min(3.6, 66 / (heading.length * 0.72))), // long titles shrink so they miss the marks
+            at(cfg, 440, 36).x,
+            at(cfg, 440, 36).y,
+            n(Math.min(4.2, 72 / (heading.length * 0.62))), // long titles shrink so they miss the marks
             heading.replace(/&/g, '&amp;').replace(/</g, '&lt;'),
-            'class="title" font-weight="bold" text-anchor="middle"',
+            'class="title" text-anchor="middle"',
           ),
         ]
       : []),
-    ...L.marks.map((m) => rect('mark', m.x, m.y, MARK_MM, MARK_MM)),
-    rect('orientation', o.center.x, o.center.y, o.w, o.h),
-    text(name.from.x - 11, name.from.y, 3.2, 'Name:'),
-    `<line class="name-line" x1="${n(name.from.x)}" y1="${n(name.from.y)}" x2="${n(name.to.x)}" y2="${n(name.to.y)}" stroke="#000" stroke-width="0.25"/>`,
-    text(name.from.x - 11, section.y, 3.2, 'Year &amp; Section:'),
-    `<line class="section-line" x1="${n(section.x)}" y1="${n(section.y)}" x2="${n(name.to.x)}" y2="${n(section.y)}" stroke="#000" stroke-width="0.25"/>`,
-    text(info.x, info.y, 2.4, `${cfg.questions} items · shade one circle per item`, 'text-anchor="middle"'),
+    ...L.marks.map((m) => rect('mark', m.x, m.y, MARK_MM)),
+    ...edgeMarks(cfg).map((m) => rect('edge-mark', m.x, m.y, EDGE_MARK_MM)),
+    `<circle class="orientation" cx="${n(dot.center.x)}" cy="${n(dot.center.y)}" r="${dot.r}" fill="#000"/>`,
+    label(54, 76, 'Name:'),
+    line('name-line', 200, 945, 76),
+    label(54, 110, 'Section:'),
+    line('section-line', 225, 600, 110),
+    label(635, 110, 'Year:'),
+    line('year-line', 760, 945, 110),
+    ...columnHeads(cfg).flatMap((column) =>
+      column.map((p, i) => text(p.x, p.y, 2.8, 'ABCD'[i], 'class="choice" text-anchor="middle"')),
+    ),
+    `<text x="${n(note.x)}" y="${n(note.y)}" font-family="Arial, Helvetica, sans-serif" font-size="2.3" text-anchor="middle">To change an answer, put an X on the wrong bubble and shade the new one.</text>`,
   ];
-  for (const { q, choice, center: c } of L.bubbles) {
-    if (choice === 0) out.push(text(c.x - 3.4, c.y + 0.9, 2.5, String(q), 'text-anchor="end"'));
-    out.push(
-      `<circle data-q="${q}" data-choice="${choice}" cx="${n(c.x)}" cy="${n(c.y)}" r="${BUBBLE_R_MM}" fill="none" stroke="#333" stroke-width="0.25"/>`,
-      // light grey so the printed letter barely counts as ink
-      text(c.x, c.y + 0.75, 2.1, 'ABCDE'[choice], 'class="choice" fill="#999" text-anchor="middle"'),
-    );
+  for (const { q, choice, center: c, r } of L.bubbles) {
+    if (choice === 0) out.push(text(c.x - 2.9, c.y + 0.9, 2.5, String(q), 'text-anchor="end"'));
+    out.push(circle(`data-q="${q}" data-choice="${choice}"`, c.x, c.y, r));
   }
   if (set) {
-    out.push(text(55, place(cfg, 55, 131).y + 1.8, 5, `SET ${set}`, 'font-weight="bold" text-anchor="end"'));
-    for (const b of setBubbles(cfg))
+    const bubbles = setBubbles(cfg);
+    out.push(text(at(cfg, 765, 0).x, bubbles[0].center.y + 1.2, 3.4, `SET ${set}`, 'text-anchor="end"'));
+    for (const b of bubbles)
       out.push(
-        `<circle data-set="${b.set}" cx="${n(b.center.x)}" cy="${n(b.center.y)}" r="${b.r}" fill="${b.set === set ? '#000' : 'none'}" stroke="#333" stroke-width="0.25"/>`,
-        text(b.center.x + 3.2, b.center.y + 0.9, 2.5, b.set),
+        circle(`data-set="${b.set}"`, b.center.x, b.center.y, b.r, b.set === set),
+        text(b.center.x - 2.7, b.center.y + 0.9, 2.5, b.set, 'text-anchor="end"'),
       );
   }
   return out.join('');

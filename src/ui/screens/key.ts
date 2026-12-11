@@ -11,7 +11,9 @@ export const keyScreen: Screen = (el) => {
   const count = h('input', { name: 'count', type: 'number', min: 1, max: MAX_QUESTIONS, value: state.quiz?.key.length ?? MAX_QUESTIONS });
   const grid = h('div', { class: 'key-grid' });
   const status = h('p', { role: 'status' });
-  const chosen: (Mark | undefined)[] = [...(state.quiz?.key ?? [])];
+  // A key saved when the sheet had five choices may hold an E, which has no bubble now: ask again.
+  const usable = (key: Mark[]) => key.map((m) => ('ABCD'.includes(m) ? m : undefined));
+  const chosen: (Mark | undefined)[] = usable(state.quiz?.key ?? []);
   const items = () => Math.min(MAX_QUESTIONS, Math.max(0, Math.floor(Number(count.value)) || 0));
 
   const setb = h('input', { name: 'setb', type: 'checkbox', checked: !!state.quiz?.orderB });
@@ -36,7 +38,7 @@ export const keyScreen: Screen = (el) => {
   order.addEventListener('input', preview);
 
   const fill = ({ key, orderB }: SavedKey) => {
-    chosen.splice(0, chosen.length, ...key);
+    chosen.splice(0, chosen.length, ...usable(key));
     count.value = String(key.length);
     setb.checked = !!orderB;
     order.value = orderB?.join(', ') ?? '';
@@ -85,7 +87,7 @@ export const keyScreen: Screen = (el) => {
           'fieldset',
           {},
           h('legend', {}, String(i + 1)),
-          ...[...'ABCDE'].map((letter) =>
+          ...[...'ABCD'].map((letter) =>
             h(
               'label',
               {},

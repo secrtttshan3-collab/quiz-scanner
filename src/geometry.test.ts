@@ -1,13 +1,20 @@
 import { describe, expect, test } from 'vitest';
-import { layout, pageForms, type SheetConfig } from './geometry';
+import { layout, pageForms, setBubbles, type SheetConfig } from './geometry';
 
-const short: SheetConfig = { questions: 50, choices: 5, paper: 'short', perPage: 4 };
+const short: SheetConfig = { questions: 50, choices: 4, paper: 'short', perPage: 4 };
 const long: SheetConfig = { ...short, paper: 'long' };
 
 describe('layout', () => {
-  test('returns questions×5 bubbles', () => {
-    expect(layout(short).bubbles.length).toBe(250);
-    expect(layout({ ...short, questions: 20 }).bubbles.length).toBe(100);
+  test('returns questions×4 bubbles', () => {
+    expect(layout(short).bubbles.length).toBe(200);
+    expect(layout({ ...short, questions: 20 }).bubbles.length).toBe(80);
+  });
+
+  test('runs down three columns of 17', () => {
+    const first = (q: number) => layout(short).bubbles[(q - 1) * 4].center;
+    expect([first(18).y, first(35).y]).toEqual([first(1).y, first(1).y]);
+    expect(first(17).x).toBe(first(1).x);
+    expect(first(35).x).toBeGreaterThan(first(18).x);
   });
 
   test('has four corner marks', () => {
@@ -43,6 +50,11 @@ describe('layout', () => {
       return L.bubbles.map((b) => ((b.center.y - tl.y) / (br.y - tl.y)).toFixed(4));
     };
     expect(frac(long)).toEqual(frac(short));
+  });
+
+  test('the set bubbles sit clear of the answers', () => {
+    for (const s of setBubbles(short))
+      for (const b of layout(short).bubbles) expect(Math.hypot(s.center.x - b.center.x, s.center.y - b.center.y)).toBeGreaterThan(s.r + b.r);
   });
 
   test('rejects more than 50 questions', () => {

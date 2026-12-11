@@ -23,7 +23,7 @@ describe('sheet screen', () => {
     set('select', 'short');
     set('input[name=title]', 'Prelim Exam');
     expect(el.querySelectorAll('.preview .title').length).toBe(4);
-    expect(el.querySelectorAll('.preview circle').length).toBe(1000);
+    expect(el.querySelectorAll('.preview circle[data-q]').length).toBe(800);
     expect(el.querySelector('style')!.textContent).toContain('216mm 279mm');
     print.click();
     expect(spy).toHaveBeenCalledOnce();

@@ -25,8 +25,8 @@ export const state = {
   unsaved: false, // captured sheets not yet written to the class record
 };
 
-/** Reading is the same for both paper sizes: positions are relative to the corner marks. */
-export const readConfig = (questions: number): SheetConfig => ({ questions, choices: 5, paper: 'short', perPage: 4 });
+/** Both paper sizes read in one frame: positions are relative to the corner marks. */
+export const readConfig = (questions: number): SheetConfig => ({ questions, choices: 4, paper: 'long', perPage: 4 });
 
 const STORAGE = 'omr-quiz';
 

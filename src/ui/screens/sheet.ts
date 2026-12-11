@@ -10,15 +10,15 @@ export const sheetScreen: Screen = (el) => {
   const paper = h(
     'select',
     {},
-    h('option', { value: 'short' }, 'Short bond (8.5 × 11 in)'),
     h('option', { value: 'long' }, 'Long bond (8.5 × 13 in)'),
+    h('option', { value: 'short' }, 'Short bond (8.5 × 11 in)'),
   );
   const print = h('button', { class: 'primary', type: 'button', onclick: () => window.print() }, 'Print or save as PDF');
   const pageStyle = h('style');
   const preview = h('div', { class: 'preview' });
 
   const render = () => {
-    const cfg: SheetConfig = { questions: Number(count.value), choices: 5, paper: paper.value as SheetConfig['paper'], perPage: 4 };
+    const cfg: SheetConfig = { questions: Number(count.value), choices: 4, paper: paper.value as SheetConfig['paper'], perPage: 4 };
     const valid = Number.isInteger(cfg.questions) && cfg.questions >= 1 && cfg.questions <= MAX_QUESTIONS;
     print.disabled = !valid;
     if (!valid) {

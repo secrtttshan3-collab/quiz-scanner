@@ -30,7 +30,7 @@ describe('key screen', () => {
     const { type, pick, save } = mount();
     type('quiz', 'Quiz 1');
     type('count', '50');
-    for (let q = 1; q <= 50; q++) pick(q, 'ABCDE'[q % 5]);
+    for (let q = 1; q <= 50; q++) pick(q, 'ABCD'[q % 4]);
     save();
     await vi.waitFor(() => expect(state.quiz?.id).toBe('Quiz 1'));
     const saved = await loadKey('Quiz 1');
@@ -49,10 +49,18 @@ describe('key screen', () => {
   });
 
   test('shows the current quiz again when reopened', () => {
-    state.quiz = { id: 'Quiz 3', key: ['E', 'D'] };
+    state.quiz = { id: 'Quiz 3', key: ['C', 'D'] };
     const { el } = mount();
     expect(el.querySelector<HTMLInputElement>('input[name="quiz"]')!.value).toBe('Quiz 3');
-    expect([...el.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].map((r) => r.value)).toEqual(['E', 'D']);
+    expect([...el.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].map((r) => r.value)).toEqual(['C', 'D']);
+  });
+
+  test('offers A to D, and asks again for an E saved earlier', async () => {
+    state.quiz = { id: 'Old five', key: ['E', 'A'] };
+    const { el, save } = mount();
+    expect(el.querySelectorAll('input[name="q1"]')).toHaveLength(4);
+    save();
+    expect(el.textContent).toContain('item 1.');
   });
 });
 
@@ -101,12 +109,12 @@ describe('key screen: sets and the saved list', () => {
   });
 
   test('opens a saved two-set quiz with its order', async () => {
-    await saveKey('Reuse', ['E', 'D'], [2, 1]);
+    await saveKey('Reuse', ['C', 'D'], [2, 1]);
     const { el } = mount();
     await row(el, 'Reuse', 'Open');
     expect(el.querySelector<HTMLInputElement>('input[name="quiz"]')!.value).toBe('Reuse');
     expect(el.querySelector<HTMLInputElement>('input[name="count"]')!.value).toBe('2');
-    expect([...el.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].map((r) => r.value)).toEqual(['E', 'D']);
+    expect([...el.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].map((r) => r.value)).toEqual(['C', 'D']);
     expect(el.querySelector<HTMLInputElement>('input[name="setb"]')!.checked).toBe(true);
     expect(el.querySelector<HTMLTextAreaElement>('textarea[name="order"]')!.value).toBe('2, 1');
     expect(el.textContent).toContain('Press Save key to use it.');

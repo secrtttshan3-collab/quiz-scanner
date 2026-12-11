@@ -1,4 +1,4 @@
-import { ROWS, layout, setBubbles, type BubbleCell, type Pt, type SheetConfig } from '../geometry';
+import { BUBBLE_R_MM, RING_MM, ROWS, layout, setBubbles, type BubbleCell, type Pt, type SheetConfig } from '../geometry';
 import type { Mark } from '../scoring';
 import type { SetId } from '../sets';
 
@@ -55,14 +55,14 @@ export function locate(img: Gray, cfg: SheetConfig): Pt[] | null {
   /** How many of 12 points round the printed circle are dark, for a circle moved by (dx, dy). */
   const ring = ({ center, r }: BubbleCell, dx: number, dy: number) => {
     const x = center.x + dx, y = center.y + dy;
-    const paper = Math.max(at(x + 3, y - 0.4), at(x + 3, y), at(x + 3, y + 0.4)); // beside the circle
-    return AROUND.filter(([cos, sin]) => [0.9, 1, 1.08].some((k) => at(x + r * k * cos, y + r * k * sin) < paper * 0.82)).length;
+    const paper = Math.max(at(x + 2.65, y - 0.4), at(x + 2.65, y), at(x + 2.65, y + 0.4)); // in the gap beside the circle
+    return AROUND.filter(([cos, sin]) => [0.84, 0.92, 1, 1.08, 1.18].some((k) => at(x + r * k * cos, y + r * k * sin) < paper * 0.82)).length;
   };
 
   const centers: Pt[] = [];
   let last = { x: 0, y: 0 };
   for (let q = 0; q < cfg.questions; q++) {
-    const row = L.bubbles.slice(q * 5, q * 5 + 5);
+    const row = L.bubbles.slice(q * 4, q * 4 + 4);
     let best = -1, found: Pt[] = [];
     for (let i = -REACH; i <= REACH; i++)
       for (let j = -REACH; j <= REACH; j++) {
@@ -72,7 +72,7 @@ export function locate(img: Gray, cfg: SheetConfig): Pt[] | null {
       }
     // Several offsets usually tie; their middle is the circle's centre.
     const off = { x: mean(found.map((p) => p.x)), y: mean(found.map((p) => p.y)) };
-    if (row.filter((b) => ring(b, off.x, off.y) >= 9).length < 4) return null;
+    if (row.filter((b) => ring(b, off.x, off.y) >= 9).length < 3) return null;
     if (q % ROWS && Math.hypot(off.x - last.x, off.y - last.y) > MAX_JUMP) return null;
     last = off;
     centers.push(...row.map((b) => ({ x: b.center.x + off.x, y: b.center.y + off.y })));
@@ -80,24 +80,46 @@ export function locate(img: Gray, cfg: SheetConfig): Pt[] | null {
   return centers;
 }
 
+const OUTER = BUBBLE_R_MM + RING_MM / 2;
+const DIAGONALS = [45, 135, 225, 315];
+
+/** An X drawn over a bubble sticks out past the ring in the diagonals, with gaps above or below; a spilled shade has none. */
+function crossed(img: Gray, sx: number, sy: number, c: Pt): boolean {
+  const around = sample(img, sx, sy, c, 3.5, false);
+  const paper = around[Math.floor(around.length * 0.9)];
+  const dark = (x: number, y: number) => (img.data[Math.round(y * sy) * img.w + Math.round(x * sx)] ?? 255) < paper * 0.6;
+  const sticksOut = (deg: number) => {
+    const a = (deg * Math.PI) / 180;
+    return [0.6, 0.9, 1.2].some((k) => dark(c.x + (OUTER + k) * Math.cos(a), c.y + (OUTER + k) * Math.sin(a)));
+  };
+  if (sticksOut(90) && sticksOut(270)) return false;
+  return DIAGONALS.filter((mid) => [-20, -10, 0, 10, 20].some((d) => sticksOut(mid + d))).length >= 3;
+}
+
 export function readForm(img: Gray, cfg: SheetConfig): { answers: Mark[]; filledRatio: number[] } {
   const meter = inkMeter(img, cfg);
-  const { bubbles } = layout(cfg);
+  const L = layout(cfg);
+  const { bubbles } = L;
+  const sx = img.w / L.widthMm, sy = img.h / L.heightMm;
   const centers = locate(img, cfg) ?? bubbles.map((b) => b.center);
   const ratios = bubbles.map((b, i) => meter(centers[i], b.r * 0.65)); // inside the printed ring
 
   const answers: Mark[] = [];
   for (let q = 0; q < cfg.questions; q++) {
-    const row = ratios.slice(q * 5, q * 5 + 5);
+    const row = ratios.slice(q * 4, q * 4 + 4);
     if (row.some((r) => r === null)) {
       answers.push('ambiguous');
       continue;
     }
-    const [first, second] = (row as number[]).map((r, i) => ({ r, i })).sort((a, b) => b.r - a.r);
-    if (first.r < FAINT) answers.push('blank');
+    const struck = (row as number[]).map((r, i) => r >= FILL && crossed(img, sx, sy, centers[q * 4 + i]));
+    const [first, second] = (row as number[])
+      .map((r, i) => ({ r: struck[i] ? 0 : r, i })) // a crossed-out bubble no longer counts
+      .sort((a, b) => b.r - a.r);
+    if (struck.includes(true) && first.r < FILL) answers.push('ambiguous');
+    else if (first.r < FAINT) answers.push('blank');
     else if (first.r < FILL || second.r >= FILL || (second.r >= FAINT && second.r >= first.r * RIVAL))
       answers.push('ambiguous');
-    else answers.push('ABCDE'[first.i] as Mark);
+    else answers.push('ABCD'[first.i] as Mark);
   }
   return { answers, filledRatio: ratios.map((r) => r ?? 0) };
 }

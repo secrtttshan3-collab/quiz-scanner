@@ -7,8 +7,8 @@ import { getCv, loadOpenCv } from './opencv';
 import { gradeImage, type GradeResult } from './pipeline';
 import { renderFilledForm, type Rgba } from './testFixtures';
 
-const cfg: SheetConfig = { questions: 50, choices: 5, paper: 'short', perPage: 4 };
-const key = Array.from({ length: 50 }, (_, i) => 'ABCDE'[(i * 3) % 5]) as Mark[];
+const cfg: SheetConfig = { questions: 50, choices: 4, paper: 'short', perPage: 4 };
+const key = Array.from({ length: 50 }, (_, i) => 'ABCD'[(i * 3) % 4]) as Mark[];
 // Items 1-47 answered correctly, 48 wrong, 49 double-marked, 50 left blank.
 const fills = [
   ...key.slice(0, 47).map((choice, i) => ({ q: i + 1, choice })),
@@ -114,7 +114,7 @@ describe('gradeImage', () => {
 
   test.each([0.6, 1])('shaded bubbles never stand in for a missing corner (darkness %s)', (darkness) => {
     // Every bubble shaded: the worst case for mistaking bubbles for corner marks.
-    const all = Array.from({ length: 250 }, (_, i) => ({ q: Math.floor(i / 5) + 1, choice: 'ABCDE'[i % 5], darkness }));
+    const all = Array.from({ length: 200 }, (_, i) => ({ q: Math.floor(i / 4) + 1, choice: 'ABCD'[i % 4], darkness }));
     const cropped = shoot(renderFilledForm(cfg, all), 800, 1300, [[-60, 70], [790, 80], [795, 1220], [-60, 1210]]);
     expect(gradeImage(cropped, cfg, key)).toEqual({ error: 'not_detected' });
   });
@@ -202,4 +202,11 @@ describe('a quiz with two sets', () => {
   test('a sheet without a set bubble is not taken as Set A', () => {
     expect(graded(renderFilledForm(cfg, [{ q: 1, choice: 'A' }])).set).toBeNull();
   });
+});
+
+test('a short-bond photo reads in the long-bond frame the app uses, X changes included', async () => {
+  await loadOpenCv();
+  const changed = renderFilledForm(cfg, [...fills, { q: 5, choice: key[4] === 'A' ? 'B' : 'A', crossed: true }]);
+  const photo = shoot(changed, 1200, 1500, [[250, 90], [1040, 190], [940, 1330], [70, 1180]]);
+  expect(answersOf(photo, { ...cfg, paper: 'long' }).answers).toEqual(expected);
 });

@@ -1,5 +1,5 @@
 // Find the four corner marks and warp the photo to the normalized form.
-import { MARK_MM, layout, orientationBlock, type Pt, type SheetConfig } from '../geometry';
+import { MARK_MM, layout, orientationDot, type Pt, type SheetConfig } from '../geometry';
 import { getCv } from './opencv';
 import { inkMeter, locate, type Gray } from './read';
 
@@ -98,10 +98,10 @@ function warp(gray: any, from: Pt[], cfg: SheetConfig): Gray {
 
 function uprightAt(image: Gray, cfg: SheetConfig): boolean {
   const L = layout(cfg);
-  const { center } = orientationBlock(cfg);
+  const { center } = orientationDot(cfg);
   const meter = inkMeter(image, cfg);
-  const there = meter(center, 1.5);
-  const opposite = meter({ x: L.widthMm - center.x, y: L.heightMm - center.y }, 1.5);
+  const there = meter(center, 0.8); // inside the dot
+  const opposite = meter({ x: L.widthMm - center.x, y: L.heightMm - center.y }, 0.8);
   return there !== null && there > 0.6 && (opposite === null || opposite < 0.3) && locate(image, cfg) !== null;
 }
 
@@ -119,7 +119,7 @@ export function toGrayMat(src: ImageDataLike): any {
 
 /** The form inside these four marks, turned the right way up, or null if they are not a form. */
 function readUpright(gray: any, p: Pt[], cfg: SheetConfig): Gray | null {
-  // The sheet may be turned any way; the orientation bar settles which corner is top-left.
+  // The sheet may be turned any way; the orientation dot settles which corner is top-left.
   for (let r = 0; r < 4; r++) {
     const from = [0, 1, 2, 3].map((i) => p[(r + i) % 4]);
     if (dist(from[0], from[1]) > dist(from[1], from[2])) continue; // the top edge is the short one

@@ -98,7 +98,7 @@ export const reviewScreen: Screen = (el) => {
           .sort((a, b) => printed(a) - printed(b));
     const flags = flagged.map((i) => {
       const no = printed(i) + 1;
-      const first = centers[(no - 1) * 5], last = centers[(no - 1) * 5 + 4];
+      const first = centers[(no - 1) * 4], last = centers[(no - 1) * 4 + 3];
       const settled = sheet.resolved.has(i);
       const mark = result.answers[i];
       const choose = (value: Mark, label: string) =>
@@ -121,7 +121,7 @@ export const reviewScreen: Screen = (el) => {
         { class: 'flag' },
         h('strong', {}, `Item ${no}`),
         crop(result.image, (first.x - 7) * sx, (first.y - 2.2) * sy, (last.x - first.x + 10) * sx, 4.4 * sy, 260, `Bubbles of item ${no}`),
-        ...[...'ABCDE'].map((letter) => choose(letter as Mark, letter)),
+        ...[...'ABCD'].map((letter) => choose(letter as Mark, letter)),
         choose('blank', 'No answer'),
       );
     });
@@ -153,7 +153,7 @@ export const reviewScreen: Screen = (el) => {
         ? h('p', { class: 'warn' }, 'The set could not be read. Choose it to see the score.')
         : h('p', {}, h('strong', {}, `${result.grade.score} / ${questions}`), open.length ? ` · ${open.length} to check` : ''),
       order && h('p', {}, setButton('A'), ' ', setButton('B')),
-      crop(result.image, 10 * sx, (name.from.y - 7) * sy, (L.widthMm - 20) * sx, 9 * sy, 440, 'Handwritten name'),
+      crop(result.image, 10 * sx, (name.from.y - 5) * sy, (L.widthMm - 20) * sx, 6.5 * sy, 440, 'Handwritten name'),
       assign(sheet),
       twice && h('p', { class: 'warn' }, 'This student is also on another sheet.'),
       ...flags,
