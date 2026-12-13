@@ -1,5 +1,6 @@
 import { MAX_QUESTIONS } from '../../geometry';
 import type { Mark } from '../../scoring';
+import { readKeyFile } from '../../keyImport';
 import { parseOrder } from '../../sets';
 import { deleteKey, listKeys, loadKey, saveKey, type SavedKey } from '../../store/mapping';
 import type { Screen } from '../app';
@@ -27,6 +28,25 @@ export const keyScreen: Screen = (el) => {
     keyB,
   );
   const saved = h('div');
+
+  const importFile = h('input', {
+    type: 'file',
+    accept: '.docx,.xlsx',
+    onchange: async () => {
+      const file = importFile.files?.[0];
+      if (!file) return;
+      const got = await readKeyFile(file.name, await file.arrayBuffer());
+      importFile.value = '';
+      if ('error' in got) {
+        status.textContent = got.error;
+        return;
+      }
+      chosen.splice(0, chosen.length, ...got.key);
+      count.value = String(got.key.length);
+      render();
+      status.textContent = `Read ${got.key.length} answers from ${file.name}. Check them, then press Save key.`;
+    },
+  });
 
   const preview = () => {
     orderField.hidden = !setb.checked;
@@ -147,6 +167,7 @@ export const keyScreen: Screen = (el) => {
       { class: 'panel' },
       h('label', {}, 'Quiz name', name),
       h('label', {}, 'Number of items', count),
+      h('label', {}, 'Import from Word or Excel (optional)', importFile),
       grid,
       h('p', {}, h('label', {}, setb, 'This quiz has a Set B')),
       orderField,
