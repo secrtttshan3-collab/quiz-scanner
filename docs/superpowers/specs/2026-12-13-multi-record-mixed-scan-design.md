@@ -23,6 +23,7 @@
 - Per-file results are reported together: how many scores went to each file, and anything not written (a failed file, off every roster, ambiguous, or dropped as no longer on that file's roster).
 - Attendance-bonus return and the remembered term/column mapping run per file, as now.
 - **Class list** edits one file at a time: a "Which record" dropdown of the open files; the rest of the screen is unchanged.
+- **Attendance bonus** and **Online exam** also act on one file. They already share the picker and the single open record, so they get the same "Which record" dropdown and are otherwise unchanged. (Found while planning; same selector as Class list.)
 
 ## Constraints
 - Desktop Chrome or Edge, like every other write.
