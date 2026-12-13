@@ -116,11 +116,24 @@ export const reviewScreen: Screen = (el) => {
           },
           label,
         );
+      const left = (first.x - 7) * sx;
+      const picture = crop(result.image, left, (first.y - 2.2) * sy, (last.x - first.x + 10) * sx, 4.4 * sy, 260, `Bubbles of item ${no}. Click the correct answer.`);
+      picture.title = 'Click the bubble that is the answer';
+      picture.style.cursor = 'pointer';
+      // A click on the picture picks the nearest of the item's four bubbles.
+      picture.addEventListener('click', (e) => {
+        const at = left + ((e.clientX - picture.getBoundingClientRect().left) / picture.getBoundingClientRect().width) * picture.width;
+        const nearest = [0, 1, 2, 3].reduce((best, k) =>
+          Math.abs(centers[(no - 1) * 4 + k].x * sx - at) < Math.abs(centers[(no - 1) * 4 + best].x * sx - at) ? k : best, 0);
+        resolveItem(sheet, i, 'ABCD'[nearest] as Mark);
+        state.unsaved = true;
+        redraw();
+      });
       return h(
         'div',
         { class: 'flag' },
         h('strong', {}, `Item ${no}`),
-        crop(result.image, (first.x - 7) * sx, (first.y - 2.2) * sy, (last.x - first.x + 10) * sx, 4.4 * sy, 260, `Bubbles of item ${no}`),
+        picture,
         ...[...'ABCD'].map((letter) => choose(letter as Mark, letter)),
         choose('blank', 'No answer'),
       );
