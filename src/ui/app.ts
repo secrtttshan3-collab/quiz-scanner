@@ -8,6 +8,7 @@ import { captureScreen } from './screens/capture';
 import { examScreen } from './screens/exam';
 import { keyScreen } from './screens/key';
 import { reviewScreen } from './screens/review';
+import { scheduleScreen } from './screens/schedule';
 import { sheetScreen } from './screens/sheet';
 import { writeScreen } from './screens/write';
 
@@ -25,6 +26,7 @@ const SCREENS: Record<Route, Screen> = {
   bonus: bonusScreen,
   exam: examScreen,
   classlist: classListScreen,
+  schedule: scheduleScreen,
 };
 
 export function mountApp(root: HTMLElement): void {

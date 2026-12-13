@@ -2,6 +2,7 @@
 import type { Meeting, Roster } from '../attendance';
 import type { Change } from '../excel/classList';
 import { normalizeName, type TargetCol, type Term } from '../excel/classRecord';
+import type { Plan } from '../schedule';
 import type { Mark } from '../scoring';
 import { del, getAll, put } from './db';
 
@@ -94,3 +95,7 @@ const analysisKey = (a: Pick<Analysis, 'title' | 'section'>) => JSON.stringify([
 export const saveAnalysis = async (a: Analysis) => void (await put('analyses', analysisKey(a), a));
 export const allAnalyses = () => getAll<Analysis>('analyses');
 export const deleteAnalysis = async (a: Pick<Analysis, 'title' | 'section'>) => void (await del('analyses', analysisKey(a)));
+
+export const savePlan = async (p: Plan) => void (await put('plans', p.id, p));
+export const allPlans = () => getAll<Plan>('plans');
+export const deletePlan = async (id: string) => void (await del('plans', id));
