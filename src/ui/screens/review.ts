@@ -190,11 +190,22 @@ export const reviewScreen: Screen = (el) => {
     );
   };
 
+  // After a name is picked, jump to the next sheet below that still needs one, so you needn't scroll.
+  const focusNextName = (after: number) => {
+    const next = state.sheets.findIndex((s, i) => i > after && !s.student && !('error' in s.result));
+    if (next < 0) return;
+    const box = el.querySelector<HTMLInputElement>(`input[data-sheet="${next}"]`);
+    box?.focus({ preventScroll: true });
+    box?.scrollIntoView({ block: 'center' });
+  };
+
   const assign = (sheet: SessionSheet): HTMLElement => {
     const set = (student: string | undefined) => {
+      const from = state.sheets.indexOf(sheet);
       sheet.student = student;
       state.unsaved = true;
       redraw();
+      if (student) focusNextName(from);
     };
     if (sheet.student)
       return h('p', {}, `Student: ${sheet.student} `, h('button', { type: 'button', onclick: () => set(undefined) }, 'Change name'));
@@ -204,6 +215,7 @@ export const reviewScreen: Screen = (el) => {
     const input = h('input', {
       type: 'search',
       autocomplete: 'off',
+      'data-sheet': String(state.sheets.indexOf(sheet)),
       placeholder: names.length ? 'Type a name' : 'Open the class record first',
       disabled: !names.length,
     });

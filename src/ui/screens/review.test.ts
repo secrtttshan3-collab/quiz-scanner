@@ -32,6 +32,7 @@ const suggestions = (card: HTMLElement) => [...card.querySelectorAll<HTMLButtonE
 describe('review screen', () => {
   beforeEach(() => {
     HTMLCanvasElement.prototype.getContext = () => null; // jsdom cannot draw
+    HTMLElement.prototype.scrollIntoView = () => {}; // jsdom has no scrollIntoView
     state.quiz = { id: 'Quiz 1', key };
     state.sheets = [
       sheet('one.jpg', ['A', 'B', 'C']),
@@ -75,6 +76,13 @@ describe('review screen', () => {
     suggestions(cards(el)[1])[0].click();
     expect(state.sheets.map((s) => s.student)).toEqual([undefined, 'Santos, Maria', undefined]);
     expect(cards(el)[1].textContent).toContain('Santos, Maria');
+  });
+
+  test('picking a name focuses the next sheet that still needs one', () => {
+    const el = mount();
+    type(cards(el)[0], 'maria');
+    suggestions(cards(el)[0])[0].click();
+    expect(document.activeElement).toBe(el.querySelector('input[data-sheet="1"]'));
   });
 
   test('settling a flagged item rescores the sheet', () => {
