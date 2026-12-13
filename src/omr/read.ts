@@ -98,7 +98,7 @@ function crossed(img: Gray, sx: number, sy: number, c: Pt): boolean {
   return DIAGONALS.filter((mid) => [-20, -10, 0, 10, 20].some((d) => sticksOut(mid + d))).length >= 3;
 }
 
-export function readForm(img: Gray, cfg: SheetConfig): { answers: Mark[]; filledRatio: number[] } {
+export function readForm(img: Gray, cfg: SheetConfig): { answers: Mark[]; filledRatio: number[]; centers: Pt[] } {
   const meter = inkMeter(img, cfg);
   const L = layout(cfg);
   const { bubbles } = L;
@@ -123,7 +123,7 @@ export function readForm(img: Gray, cfg: SheetConfig): { answers: Mark[]; filled
       answers.push('ambiguous');
     else answers.push('ABCD'[first.i] as Mark);
   }
-  return { answers, filledRatio: ratios.map((r) => r ?? 0) };
+  return { answers, filledRatio: ratios.map((r) => r ?? 0), centers };
 }
 
 /** The pre-filled set bubble, or null unless exactly one is clearly filled and the other clearly empty. */

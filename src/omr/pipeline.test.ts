@@ -199,6 +199,10 @@ describe('a quiz with two sets', () => {
     expect(rb.grade.score).toBe(50);
   });
 
+  test('carries the bubble centers on the result', () => {
+    expect(graded(renderFilledForm(cfg, [{ q: 1, choice: 'A' }])).centers).toHaveLength(cfg.questions * 4);
+  });
+
   test('a sheet without a set bubble is not taken as Set A', () => {
     expect(graded(renderFilledForm(cfg, [{ q: 1, choice: 'A' }])).set).toBeNull();
   });

@@ -92,7 +92,7 @@ describe('bonus screen', () => {
     const key: Mark[] = ['A'];
     state.quiz = { id: 'Exam', key };
     state.sheets = [
-      { label: 'one.jpg', student: 'Santos, Maria', result: { answers: ['A'], grade: score(['A'], key), image: { w: 1, h: 1, data: new Uint8Array(1) } }, resolved: new Set() },
+      { label: 'one.jpg', student: 'Santos, Maria', result: { answers: ['A'], grade: score(['A'], key), image: { w: 1, h: 1, data: new Uint8Array(1) }, centers: [] }, resolved: new Set() },
     ];
     const { saveMapping } = await import('../../store/mapping');
     await saveMapping({ workbookId: 'record.xlsx', quizId: 'Exam', term: 'prelim', col: 'S' });

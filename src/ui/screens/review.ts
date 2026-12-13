@@ -1,6 +1,6 @@
 import { normalizeName } from '../../excel/classRecord';
 import { layout } from '../../geometry';
-import { locate, type Gray } from '../../omr/read';
+import type { Gray } from '../../omr/read';
 import type { Mark } from '../../scoring';
 import { printedAt } from '../../sets';
 import type { Screen } from '../app';
@@ -81,7 +81,7 @@ export const reviewScreen: Screen = (el) => {
     const L = layout(readConfig(questions));
     const sx = result.image.w / L.widthMm, sy = result.image.h / L.heightMm;
     const name = L.nameLine;
-    const centers = locate(result.image, readConfig(questions)) ?? L.bubbles.map((b) => b.center);
+    const centers = result.centers;
     const full = h('details', {}, h('summary', {}, 'Whole sheet'));
     full.addEventListener('toggle', () => {
       if (full.open && full.childElementCount === 1) full.append(whole(result.image, 432, 'Scanned sheet'));

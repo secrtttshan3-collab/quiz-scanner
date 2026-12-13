@@ -2,14 +2,16 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Mark } from '../../scoring';
 import { score } from '../../scoring';
-import { chooseSet, state, type SessionSheet } from '../state';
+import { layout } from '../../geometry';
+import { chooseSet, readConfig, state, type SessionSheet } from '../state';
 import { reviewScreen } from './review';
 
 const key: Mark[] = ['A', 'B', 'C'];
 const image = { w: 864, h: 1116, data: new Uint8Array(864 * 1116) };
+const centers = layout(readConfig(key.length)).bubbles.map((b) => b.center); // where grading would have located them
 const sheet = (label: string, answers: Mark[]): SessionSheet => ({
   label,
-  result: { answers, grade: score(answers, key), image },
+  result: { answers, grade: score(answers, key), image, centers },
   resolved: new Set(),
 });
 
@@ -124,7 +126,7 @@ describe('review screen', () => {
 describe('review screen with two sets', () => {
   const read = (answers: Mark[], set: 'A' | 'B' | null): SessionSheet => {
     const s = sheet('x.jpg', answers);
-    return { ...s, result: { ...(s.result as { answers: Mark[]; grade: ReturnType<typeof score>; image: typeof image }), set } };
+    return { ...s, result: { ...(s.result as { answers: Mark[]; grade: ReturnType<typeof score>; image: typeof image; centers: typeof centers }), set } };
   };
   const button = (el: HTMLElement, text: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === text)!;
   beforeEach(() => {

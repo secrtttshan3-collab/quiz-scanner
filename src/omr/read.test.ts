@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { SheetConfig } from '../geometry';
-import { readForm } from './read';
+import { locate, readForm } from './read';
 import { renderFilledForm, toGray, type Fill } from './testFixtures';
 
 const cfg: SheetConfig = { questions: 50, choices: 4, paper: 'short', perPage: 4 };
@@ -64,4 +64,9 @@ describe('changing an answer with an X', () => {
   test('a shade that spills over the ring is not an X', () => {
     expect(read([{ q: 1, choice: 'B', radiusMm: 2.7 }])[0]).toBe('B');
   });
+});
+
+test('returns the located bubble centers', () => {
+  const img = toGray(renderFilledForm(cfg, []));
+  expect(readForm(img, cfg).centers).toEqual(locate(img, cfg));
 });

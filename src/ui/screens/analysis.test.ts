@@ -10,7 +10,7 @@ const key: Mark[] = ['A', 'B'];
 const sheet = (answers: Mark[], i: number): SessionSheet => ({
   label: `${i}.jpg`,
   student: `Student ${i}`,
-  result: { answers, grade: score(answers, key), image: { w: 1, h: 1, data: new Uint8Array(1) } },
+  result: { answers, grade: score(answers, key), image: { w: 1, h: 1, data: new Uint8Array(1) }, centers: [] },
   resolved: new Set(),
 });
 
