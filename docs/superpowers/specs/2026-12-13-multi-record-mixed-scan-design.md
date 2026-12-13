@@ -19,7 +19,8 @@
 - **Guard:** if a typed name somehow matches a student in two open files, that sheet is treated as ambiguous — not written, and listed. (The teacher states this will not happen; the guard is cheap insurance against a real collision.)
 - **Write:** the tagged sheets are grouped by which file each student came from. Each group is written into its file's chosen term + column, each file backed up first. A pile across N sections means N backup save-prompts — unchanged backup safety.
 - The "column already in use / will be re-graded" warning is aggregated across files: it names which files have entries that would be replaced, and one tick covers the write.
-- Per-file results are reported together: how many scores went to each file, and anything not written (off every roster, ambiguous, or dropped as no longer on that file's roster).
+- Each file is written independently: there is no transaction across separate files, so a file that fails (open in Excel, permission refused, its backup cancelled) is reported and skipped while the rest still write.
+- Per-file results are reported together: how many scores went to each file, and anything not written (a failed file, off every roster, ambiguous, or dropped as no longer on that file's roster).
 - Attendance-bonus return and the remembered term/column mapping run per file, as now.
 - **Class list** edits one file at a time: a "Which record" dropdown of the open files; the rest of the screen is unchanged.
 
