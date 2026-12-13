@@ -1,10 +1,10 @@
-import { TARGET_COLS, columnInfo, normalizeName, writeScores, type TargetCol, type Term } from '../../excel/classRecord';
+import { TARGET_COLS, columnInfo, normalizeName, writeScores, type TargetCol, type Term, type WriteItem } from '../../excel/classRecord';
 import { saveWorkbookWithBackup } from '../../excel/fileAccess';
 import { getMapping, saveMapping } from '../../store/mapping';
 import { allBonuses, saveBonuses } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { state, writePlan } from '../state';
+import { state, writePlan, type Workbook } from '../state';
 import { workbookPicker } from '../workbook';
 
 const block = (col: TargetCol) => (col === 'S' ? 'major exam' : col >= 'L' ? 'performance task' : 'class standing');
@@ -22,6 +22,15 @@ export const writeScreen: Screen = (el) => {
   let pass = 0;
   let left = false;
 
+  const why = (e: unknown) => {
+    const { name, message: m } = e as Error;
+    return name === 'SecurityError'
+      ? 'nothing was written, click again'
+      : name === 'AbortError'
+        ? 'cancelled'
+        : `${m}. If the file is open in Excel, close it and try again`;
+  };
+
   const redraw = async () => {
     const current = ++pass;
     const quiz = state.quiz;
@@ -30,29 +39,55 @@ export const writeScreen: Screen = (el) => {
       el.replaceChildren(heading, h('p', {}, 'Nothing to write yet. ', h('a', { href: '#/capture' }, 'Go to Scan')));
       return;
     }
-    const wb = state.workbooks[0]; // shortcut: first record only, routed in Task 3
-    if (!wb) {
+    if (!state.workbooks.length) {
       el.replaceChildren(heading, workbookPicker(redraw));
       return;
     }
 
-    let col: TargetCol;
-    let info: { max: number | null; entries: string[] };
+    const col: TargetCol = column ?? (await getMapping(state.workbooks[0].name, quiz.id))?.col ?? 'C';
+    const max = quiz.key.length;
+    const plan = writePlan(state.sheets);
+
+    // Each name belongs to the one open record that holds it exactly once; none means off every roster, several a collision.
+    const holders = (name: string) =>
+      state.workbooks.filter((wb) => wb.roster.filter((r) => normalizeName(r.name) === normalizeName(name)).length === 1);
+    const byRecord = new Map<Workbook, WriteItem[]>();
+    const unmatched: string[] = [];
+    const collisions: string[] = [];
+    for (const item of plan.items) {
+      const where = holders(item.name);
+      if (where.length === 0) unmatched.push(item.name);
+      else if (where.length > 1) collisions.push(item.name);
+      else byRecord.set(where[0], [...(byRecord.get(where[0]) ?? []), item]);
+    }
+
+    // The column as it stands in each record that will be written, for the overwrite warning.
+    let infos: { wb: Workbook; items: WriteItem[]; replaced: number; regraded: boolean; max0: number | null }[];
     try {
-      col = column ?? (await getMapping(wb.name, quiz.id))?.col ?? 'C';
-      info = await columnInfo(await (await wb.handle.getFile()).arrayBuffer(), wb.term, col);
+      infos = await Promise.all(
+        [...byRecord].map(async ([wb, items]) => {
+          const info = await columnInfo(await (await wb.handle.getFile()).arrayBuffer(), wb.term, col);
+          const had = new Set(info.entries.map(normalizeName));
+          return {
+            wb,
+            items,
+            replaced: items.filter((i) => had.has(normalizeName(i.name))).length,
+            regraded: info.max !== null && info.max !== max && info.entries.length > 0,
+            max0: info.max,
+          };
+        }),
+      );
     } catch (e) {
       el.replaceChildren(heading, workbookPicker(redraw), h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`));
       return;
     }
     if (left || current !== pass) return;
 
-    const plan = writePlan(state.sheets);
-    const onRoster = (name: string) => wb.roster.filter((r) => normalizeName(r.name) === normalizeName(name)).length === 1;
-    const writable = plan.items.filter((i) => onRoster(i.name));
-    const unmatched = plan.items.filter((i) => !onRoster(i.name)).map((i) => i.name);
-    const max = quiz.key.length;
-    const blocked = plan.unresolved.length > 0 || plan.duplicates.length > 0 || writable.length === 0;
+    const totalWritable = infos.reduce((n, x) => n + x.items.length, 0);
+    const replacedTotal = infos.reduce((n, x) => n + x.replaced, 0);
+    const regradedAny = infos.some((x) => x.regraded);
+    const needsTick = replacedTotal > 0 || regradedAny;
+    const blocked = plan.unresolved.length > 0 || plan.duplicates.length > 0 || totalWritable === 0;
 
     const select = h(
       'select',
@@ -65,55 +100,57 @@ export const writeScreen: Screen = (el) => {
       redraw();
     });
 
-    // Ask only when something would be lost: an entry replaced, or others re-graded under a new maximum.
-    const had = new Set(info.entries.map(normalizeName));
-    const replaced = writable.filter((i) => had.has(normalizeName(i.name))).length;
-    const regraded = info.max !== null && info.max !== max && info.entries.length > 0;
-    const needsTick = replaced > 0 || regraded;
-
     const overwrite = h('input', { type: 'checkbox' });
     const button = h(
       'button',
       { type: 'button', class: 'primary', disabled: blocked || needsTick },
-      `Back up and write ${writable.length} score${writable.length === 1 ? '' : 's'}`,
+      `Back up and write ${totalWritable} score${totalWritable === 1 ? '' : 's'}`,
     );
     overwrite.addEventListener('change', () => (button.disabled = blocked || !overwrite.checked));
 
     button.addEventListener('click', async () => {
       button.disabled = true;
-      const term = wb.term;
-      let missed: string[] = [];
+      const wrote: string[] = [];
+      const failed: string[] = [];
+      const missedAll: string[] = [];
       let note = '';
-      try {
-        await saveWorkbookWithBackup(wb.handle, async (file) => {
-          const result = await writeScores(file, term, col, max, writable);
-          missed = result.unmatched;
-          return result.bytes;
-        });
-        await saveMapping({ workbookId: wb.name, quizId: quiz.id, term, col });
-        await returnBonus(wb.name, term, col, writable.map((i) => i.name).filter((n) => !missed.includes(n))).catch(
-          () => void (note = ' The attendance points on these scores could not be returned.'),
-        );
-        const written = writable.length - missed.length;
-        state.unsaved = plan.unassigned.length + unmatched.length + missed.length > 0;
-        message =
-          `Wrote ${written} score${written === 1 ? '' : 's'} to ${term}, column ${col}.` +
-          (missed.length ? ` Not written (no longer on the roster): ${missed.join('; ')}.` : '') +
-          ' Open the file in Excel to see the updated grades.' +
-          note;
-      } catch (e) {
-        const { name, message: why } = e as Error;
-        message =
-          name === 'SecurityError'
-            ? 'Nothing was written. Click the button again.'
-            : name === 'AbortError'
-              ? 'Cancelled. Nothing was written.'
-              : `Nothing was written: ${why}. If the file is open in Excel, close it and try again.`;
+      // Separate files cannot share a transaction, so each is written on its own and a failure leaves the rest.
+      for (const { wb, items } of infos) {
+        let missed: string[] = [];
+        try {
+          await saveWorkbookWithBackup(wb.handle, async (file) => {
+            const result = await writeScores(file, wb.term, col, max, items);
+            missed = result.unmatched;
+            return result.bytes;
+          });
+          await saveMapping({ workbookId: wb.name, quizId: quiz.id, term: wb.term, col });
+          await returnBonus(wb.name, wb.term, col, items.map((i) => i.name).filter((n) => !missed.includes(n))).catch(
+            () => void (note = ' Some attendance points on these scores could not be returned.'),
+          );
+          const n = items.length - missed.length;
+          wrote.push(`Wrote ${n} score${n === 1 ? '' : 's'} to ${wb.name} (${wb.term}, column ${col}).`);
+          missedAll.push(...missed);
+        } catch (e) {
+          failed.push(`${wb.name}: ${why(e)}`);
+        }
       }
+      state.unsaved = plan.unassigned.length + unmatched.length + collisions.length + missedAll.length + failed.length > 0;
+      message = [
+        ...wrote,
+        failed.length ? `Not written — ${failed.join('; ')}.` : '',
+        collisions.length ? `On two open records, not written: ${collisions.join('; ')}.` : '',
+        unmatched.length ? `On no open record, not written: ${unmatched.join('; ')}.` : '',
+        missedAll.length ? `No longer on the roster, not written: ${missedAll.join('; ')}.` : '',
+        wrote.length ? 'Open the files in Excel to see the updated grades.' : '',
+        note,
+      ]
+        .filter(Boolean)
+        .join(' ');
       redraw();
     });
 
     const warn = (text: string, names: string[]) => names.length > 0 && h('p', { class: 'warn' }, `${text}: ${names.join('; ')}`);
+    const inUse = infos.filter((x) => x.replaced > 0).map((x) => x.wb.name);
 
     el.replaceChildren(
       ...[
@@ -122,7 +159,9 @@ export const writeScreen: Screen = (el) => {
         workbookPicker(redraw),
         h('label', {}, 'Score column', select),
         h('p', {}, `${quiz.id}: row 7 (maximum) of column ${col} will be ${max}.`),
-        info.max !== null && info.max !== max && h('p', { class: 'warn' }, `Column ${col} currently has a maximum of ${info.max}.`),
+        ...infos
+          .filter((x) => x.max0 !== null && x.max0 !== max)
+          .map((x) => h('p', { class: 'warn' }, `${x.wb.name}: column ${col} currently has a maximum of ${x.max0}.`)),
         needsTick &&
           h(
             'p',
@@ -131,16 +170,19 @@ export const writeScreen: Screen = (el) => {
               'label',
               {},
               overwrite,
-              `Column ${col} is already in use: ${replaced} of the students below have an entry that will be replaced` +
-                (regraded ? `, and other entries will be graded out of ${max}` : '') +
+              `Column ${col} is already in use${inUse.length ? ` in ${inUse.join(', ')}` : ''}: ${replacedTotal} entr${replacedTotal === 1 ? 'y' : 'ies'} will be replaced` +
+                (regradedAny ? `, and other entries will be graded out of ${max}` : '') +
                 '. Continue.',
             ),
           ),
         warn('Check the flagged items or set in Review first', plan.unresolved),
         warn('Two sheets are assigned to', plan.duplicates),
-        warn('Not on this term’s roster (or the name appears twice), will not be written', unmatched),
+        warn('On two open records, will not be written', collisions),
+        warn('On no open record, will not be written', unmatched),
         warn('No student chosen, will not be written', plan.unassigned),
-        h('ul', {}, ...writable.map((i) => h('li', {}, `${i.name}: ${i.score} / ${max}`))),
+        ...infos.map(({ wb, items }) =>
+          h('div', {}, h('p', {}, `${wb.name}:`), h('ul', {}, ...items.map((i) => h('li', {}, `${i.name}: ${i.score} / ${max}`)))),
+        ),
         button,
       ].filter((n): n is HTMLElement => !!n),
     );
