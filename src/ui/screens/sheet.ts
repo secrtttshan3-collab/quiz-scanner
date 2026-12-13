@@ -42,7 +42,7 @@ export const sheetScreen: Screen = (el) => {
     pageStyle,
     h(
       'div',
-      { class: 'no-print' },
+      { class: 'no-print panel' },
       h('h1', {}, 'Answer sheet'),
       h('label', {}, 'Exam title', title),
       h('label', {}, 'Number of items', count),

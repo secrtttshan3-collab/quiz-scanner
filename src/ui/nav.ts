@@ -1,4 +1,5 @@
 import { h } from './dom';
+import { isDark, toggleTheme } from './theme';
 
 export const ROUTES = [
   ['sheet', '1. Answer sheet'],
@@ -16,5 +17,10 @@ export const ROUTES = [
 export type Route = (typeof ROUTES)[number][0];
 
 export function renderNav(): HTMLElement {
-  return h('nav', { 'aria-label': 'Steps' }, ...ROUTES.map(([name, label]) => h('a', { href: `#/${name}` }, label)));
+  const toggle = h('button', { type: 'button', class: 'theme-toggle', 'aria-label': 'Switch between light and dark' });
+  const paint = () => (toggle.textContent = isDark() ? '☀' : '☾'); // sun when dark, moon when light
+  toggle.addEventListener('click', () => (toggleTheme(), paint()));
+  document.addEventListener('themechange', paint);
+  paint();
+  return h('nav', { 'aria-label': 'Steps' }, ...ROUTES.map(([name, label]) => h('a', { href: `#/${name}` }, label)), toggle);
 }

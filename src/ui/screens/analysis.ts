@@ -28,12 +28,25 @@ export const analysisScreen: Screen = (el) => {
       ),
     );
     const name = [a.title, a.section].filter(Boolean).join(' - ');
+    const reteach = stats.filter((s) => s.correct < RETEACH_BELOW).length;
+    const avg = Math.round((stats.reduce((n, s) => n + s.correct, 0) / stats.length) * 100);
+    const hardestItem = [...stats].sort((x, y) => x.correct - y.correct)[0];
+    const tile = (big: string, label: string, alert = false) =>
+      h('div', { class: alert ? 'stat alert' : 'stat' }, h('b', {}, big), h('span', {}, label));
     return [
       h('h2', {}, `${name || 'This quiz'} - ${a.answers.length} sheet${a.answers.length === 1 ? '' : 's'}`),
       a.answers.length < 10 && h('p', {}, 'The discrimination index needs at least 10 sheets.'),
       h(
+        'div',
+        { class: 'stats no-print' },
+        tile(String(a.answers.length), a.answers.length === 1 ? 'Sheet' : 'Sheets'),
+        tile(`${avg}%`, 'Average correct'),
+        tile(`Item ${hardestItem.item}`, `Hardest · ${Math.round(hardestItem.correct * 100)}% right`),
+        tile(String(reteach), reteach === 1 ? 'Item to reteach' : 'Items to reteach', reteach > 0),
+      ),
+      h(
         'p',
-        { class: 'no-print' },
+        { class: 'no-print toolbar' },
         h('button', { type: 'button', 'aria-pressed': String(hardest), onclick: () => ((hardest = !hardest), void redraw()) }, 'Hardest first'),
         ' ',
         h('button', { type: 'button', onclick: () => window.print() }, 'Print'),
@@ -56,7 +69,7 @@ export const analysisScreen: Screen = (el) => {
   const current = (saved: Analysis[]) => {
     const quiz = state.quiz;
     const read = state.sheets.flatMap((s) => ('error' in s.result ? [] : [s.result.answers]));
-    if (!quiz || !read.length) return [h('p', {}, 'No scanned quiz right now. ', h('a', { href: '#/capture' }, 'Go to Scan'))];
+    if (!quiz || !read.length) return [h('p', { class: 'empty' }, 'No scanned quiz right now. ', h('a', { href: '#/capture' }, 'Go to Scan'))];
     const unread = state.sheets.filter(needsSet).length;
     if (unread)
       return [h('p', { class: 'warn' }, `Sheets that need a set chosen: ${unread}. `, h('a', { href: '#/review' }, 'Go to Review'))];

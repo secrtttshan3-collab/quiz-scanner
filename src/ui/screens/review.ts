@@ -39,7 +39,7 @@ export const reviewScreen: Screen = (el) => {
     el.replaceChildren(h('h1', {}, 'Review'));
     const quiz = state.quiz;
     if (!quiz || !state.sheets.length) {
-      el.append(h('p', {}, 'Nothing scanned yet. ', h('a', { href: '#/capture' }, 'Go to Scan')));
+      el.append(h('p', { class: 'empty' }, 'Nothing scanned yet. ', h('a', { href: '#/capture' }, 'Go to Scan')));
       return;
     }
     el.append(

@@ -3,6 +3,9 @@ import './style.css';
 import { keepStorage } from './store/records';
 import { mountApp } from './ui/app';
 import { restoreQuiz, state } from './ui/state';
+import { applyTheme } from './ui/theme';
+
+applyTheme(); // set the saved light/dark choice before the first paint
 
 // New versions take over on the next launch, never mid-session (captured sheets live in memory).
 registerSW({ immediate: true });

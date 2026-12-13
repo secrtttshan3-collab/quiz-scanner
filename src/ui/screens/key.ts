@@ -142,12 +142,16 @@ export const keyScreen: Screen = (el) => {
 
   el.append(
     h('h1', {}, 'Answer key'),
-    h('label', {}, 'Quiz name', name),
-    h('label', {}, 'Number of items', count),
-    grid,
-    h('p', {}, h('label', {}, setb, 'This quiz has a Set B')),
-    orderField,
-    h('button', { class: 'primary', type: 'button', onclick: save }, 'Save key'),
+    h(
+      'div',
+      { class: 'panel' },
+      h('label', {}, 'Quiz name', name),
+      h('label', {}, 'Number of items', count),
+      grid,
+      h('p', {}, h('label', {}, setb, 'This quiz has a Set B')),
+      orderField,
+      h('button', { class: 'primary', type: 'button', onclick: save }, 'Save key'),
+    ),
     status,
     saved,
   );
