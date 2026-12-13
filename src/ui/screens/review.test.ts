@@ -36,16 +36,18 @@ describe('review screen', () => {
       sheet('two.jpg', ['A', 'ambiguous', 'blank']),
       { label: 'bad.jpg', result: { error: 'not_detected' }, resolved: new Set() },
     ];
-    state.workbook = {
-      handle: {} as FileSystemFileHandle,
-      name: 'record.xlsx',
-      term: 'prelim',
-      roster: [
-        { row: 8, name: 'Dela Cruz, Juan' },
-        { row: 9, name: 'Santos, Maria' },
-        { row: 10, name: 'Santos, Mario' },
-      ],
-    };
+    state.workbooks = [
+      {
+        handle: {} as FileSystemFileHandle,
+        name: 'record.xlsx',
+        term: 'prelim',
+        roster: [
+          { row: 8, name: 'Dela Cruz, Juan' },
+          { row: 9, name: 'Santos, Maria' },
+          { row: 10, name: 'Santos, Mario' },
+        ],
+      },
+    ];
   });
 
   test('lists every captured sheet with its score and flags', () => {
@@ -118,7 +120,7 @@ describe('review screen with two sets', () => {
   beforeEach(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
     state.quiz = { id: 'Q', key, orderB: [3, 1, 2] };
-    state.workbook = null;
+    state.workbooks = [];
   });
 
   test('no score and no flags until the set is chosen', () => {

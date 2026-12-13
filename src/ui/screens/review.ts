@@ -196,7 +196,7 @@ export const reviewScreen: Screen = (el) => {
     if (sheet.student)
       return h('p', {}, `Student: ${sheet.student} `, h('button', { type: 'button', onclick: () => set(undefined) }, 'Change name'));
 
-    const names = state.workbook?.roster.map((r) => r.name) ?? [];
+    const names = state.workbooks[0]?.roster.map((r) => r.name) ?? []; // shortcut: first record only, pooled in Task 2
     const list = h('div', { class: 'suggestions' });
     const input = h('input', {
       type: 'search',

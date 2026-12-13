@@ -30,12 +30,14 @@ describe('bonus screen', () => {
     const original = (await writeScores(buffer(named), 'prelim', 'S', 50, [{ name: 'Santos, Maria', score: 38 }])).bytes;
 
     const record = fakeFile('record.xlsx', original), backup = fakeFile('backup.xlsx', new Uint8Array());
-    state.workbook = {
-      handle: record as unknown as FileSystemFileHandle,
-      name: 'record.xlsx',
-      term: 'prelim',
-      roster: await readRoster(buffer(original), 'prelim'),
-    };
+    state.workbooks = [
+      {
+        handle: record as unknown as FileSystemFileHandle,
+        name: 'record.xlsx',
+        term: 'prelim',
+        roster: await readRoster(buffer(original), 'prelim'),
+      },
+    ];
     for (const date of ['2026-12-01', '2026-12-02', '2026-12-03'])
       await saveMeeting({ classId: 'record.xlsx', term: 'prelim', date, marks: { 'santos, maria': 'P' } });
 

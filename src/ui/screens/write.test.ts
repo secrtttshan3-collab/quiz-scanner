@@ -33,12 +33,14 @@ describe('write screen', () => {
     window.showOpenFilePicker = async () => [record as unknown as FileSystemFileHandle];
     state.quiz = { id: 'Quiz 1', key };
     state.sheets = [sheet('one.jpg', 'Santos, Maria', ['A', 'B', 'blank']), sheet('two.jpg', undefined, ['A', 'B', 'C'])];
-    state.workbook = {
-      handle: record as unknown as FileSystemFileHandle,
-      name: 'record.xlsx',
-      term: 'prelim',
-      roster: await readRoster(original.slice().buffer as ArrayBuffer, 'prelim'),
-    };
+    state.workbooks = [
+      {
+        handle: record as unknown as FileSystemFileHandle,
+        name: 'record.xlsx',
+        term: 'prelim',
+        roster: await readRoster(original.slice().buffer as ArrayBuffer, 'prelim'),
+      },
+    ];
     state.unsaved = true;
 
     const el = document.createElement('section');

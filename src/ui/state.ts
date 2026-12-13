@@ -22,7 +22,7 @@ export type Workbook = { handle: FileSystemFileHandle; name: string; term: Term;
 export const state = {
   quiz: null as Quiz | null,
   sheets: [] as SessionSheet[],
-  workbook: null as Workbook | null,
+  workbooks: [] as Workbook[],
   unsaved: false, // captured sheets not yet written to the class record
 };
 

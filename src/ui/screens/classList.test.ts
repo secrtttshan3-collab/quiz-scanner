@@ -24,12 +24,14 @@ test('adds, fixes and removes students, with a backup and a tick before removing
   const record = fakeFile('record.xlsx', original), backup = fakeFile('backup.xlsx', new Uint8Array());
   window.showSaveFilePicker = async () => backup as unknown as FileSystemFileHandle;
   window.showOpenFilePicker = async () => [record as unknown as FileSystemFileHandle];
-  state.workbook = {
-    handle: record as unknown as FileSystemFileHandle,
-    name: 'record.xlsx',
-    term: 'prelim',
-    roster: await readRoster(buf(original), 'prelim'),
-  };
+  state.workbooks = [
+    {
+      handle: record as unknown as FileSystemFileHandle,
+      name: 'record.xlsx',
+      term: 'prelim',
+      roster: await readRoster(buf(original), 'prelim'),
+    },
+  ];
   await saveRoster({ classId: 'record.xlsx', term: 'prelim', names: ['Santos, Maria', 'Reyes, Jose'] });
   await saveMeeting({ classId: 'record.xlsx', term: 'prelim', date: '2026-12-01', marks: { 'santos, maria': 'P' } });
 
@@ -67,7 +69,7 @@ test('adds, fixes and removes students, with a backup and a tick before removing
   expect(backup.content).toEqual(original);
   const names = ['Santos, Mary', 'Cruz, Ana'];
   expect((await readRoster(buf(record.content), 'midterm')).map((r) => r.name)).toEqual(names);
-  expect(state.workbook.roster.map((r) => r.name)).toEqual(names);
+  expect(state.workbooks[0].roster.map((r) => r.name)).toEqual(names);
   expect((await allRosters())[0].names).toEqual(names);
   expect((await allMeetings())[0].marks).toEqual({ 'santos, mary': 'P' });
 });

@@ -7,7 +7,7 @@ import { allBonuses, allMeetings, backupStatus, saveBonuses } from '../../store/
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { state } from '../state';
-import { workbookPicker } from '../workbook';
+import { recordChooser, workbookPicker } from '../workbook';
 
 const REASONS: Record<Exclude<BonusRow['status'], 'ok'>, string> = {
   'no-score': 'no score, skipped',
@@ -25,11 +25,12 @@ export const bonusScreen: Screen = (el) => {
   let confirmedFirst = ''; // the class and term the teacher says never had a bonus
   let pass = 0;
   let left = false;
+  let active = 0; // which open record this screen acts on
 
   const redraw = async () => {
     const current = ++pass;
     const heading = h('h1', {}, 'Attendance bonus');
-    const wb = state.workbook;
+    const wb = state.workbooks[active];
     if (!wb) {
       el.replaceChildren(heading, workbookPicker(redraw));
       return;
@@ -158,6 +159,7 @@ export const bonusScreen: Screen = (el) => {
         heading,
         h('p', { role: 'status' }, message),
         workbookPicker(redraw),
+        recordChooser((i) => ((active = i), (message = ''), redraw()), active),
         backupStatus().stale && h('p', { class: 'warn' }, 'Attendance has changed since the last backup. Save one on the Attendance screen.'),
         h('label', {}, 'Score column', column),
         h('label', {}, 'At most this many points per student', cap),

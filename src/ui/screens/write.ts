@@ -30,7 +30,7 @@ export const writeScreen: Screen = (el) => {
       el.replaceChildren(heading, h('p', {}, 'Nothing to write yet. ', h('a', { href: '#/capture' }, 'Go to Scan')));
       return;
     }
-    const wb = state.workbook;
+    const wb = state.workbooks[0]; // shortcut: first record only, routed in Task 3
     if (!wb) {
       el.replaceChildren(heading, workbookPicker(redraw));
       return;

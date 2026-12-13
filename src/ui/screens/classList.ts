@@ -6,7 +6,7 @@ import { allRosters, renameStudents, saveRoster } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { state } from '../state';
-import { workbookPicker } from '../workbook';
+import { recordChooser, workbookPicker } from '../workbook';
 
 export const classListScreen: Screen = (el) => {
   let list: { rows: ClassRow[]; problems: string[] } | undefined;
@@ -14,9 +14,10 @@ export const classListScreen: Screen = (el) => {
   const pending = new Map<number, Change>(); // `from` is the name as first read, so a later outside edit is noticed
   let message = '';
   let left = false;
+  let active = 0; // which open record is being edited
 
   const load = async () => {
-    const wb = state.workbook;
+    const wb = state.workbooks[active];
     if (wb && wb.handle !== handle) {
       handle = wb.handle;
       list = undefined;
@@ -33,7 +34,7 @@ export const classListScreen: Screen = (el) => {
 
   /** Writes the pending changes, then lets this device's attendance records follow. */
   const save = async () => {
-    const wb = state.workbook!;
+    const wb = state.workbooks[active]!;
     const changes = [...pending.values()];
     const names = list!.rows.map((r) => normalizeName(r.name)).filter(Boolean);
     const shared = names.filter((n, i) => names.indexOf(n) !== i);
@@ -70,8 +71,13 @@ export const classListScreen: Screen = (el) => {
   };
 
   const draw = () => {
-    const top = [h('h1', {}, 'Class list'), h('p', { role: 'status' }, message), workbookPicker(() => ((message = ''), void load()))];
-    if (!state.workbook || !list) return el.replaceChildren(...top);
+    const top = [
+      h('h1', {}, 'Class list'),
+      h('p', { role: 'status' }, message),
+      workbookPicker(() => ((message = ''), void load())),
+      recordChooser((i) => ((active = i), (message = ''), void load()), active),
+    ].filter((n): n is HTMLElement => !!n);
+    if (!state.workbooks[active] || !list) return el.replaceChildren(...top);
 
     const { rows, problems } = list;
     const nameAt = (r: ClassRow) => pending.get(r.row)?.to ?? r.name;

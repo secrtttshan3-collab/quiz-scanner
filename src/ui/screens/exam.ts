@@ -6,7 +6,7 @@ import { getMapping, saveMapping } from '../../store/mapping';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { state } from '../state';
-import { workbookPicker } from '../workbook';
+import { recordChooser, workbookPicker } from '../workbook';
 import { returnBonus } from './write';
 
 export const examScreen: Screen = (el) => {
@@ -19,6 +19,7 @@ export const examScreen: Screen = (el) => {
   let message = '';
   let pass = 0;
   let left = false;
+  let active = 0; // which open record this screen acts on
 
   const reset = () => {
     chosen = new Map();
@@ -51,7 +52,7 @@ export const examScreen: Screen = (el) => {
       h('p', {}, 'In your exam’s Google Sheet choose File → Download → Microsoft Excel (.xlsx), then pick that file here.'),
       h('label', {}, 'Exam spreadsheet', picker),
     ];
-    const wb = state.workbook;
+    const wb = state.workbooks[active];
     if (!data || !wb) {
       el.replaceChildren(...top, workbookPicker(redraw));
       return;
@@ -209,6 +210,7 @@ export const examScreen: Screen = (el) => {
           reset();
         }),
         workbookPicker(redraw),
+        recordChooser((i) => ((active = i), (message = ''), redraw()), active),
         select('Score column', TARGET_COLS.map((c) => [c, c]), col, (v) => {
           column = v;
           message = '';

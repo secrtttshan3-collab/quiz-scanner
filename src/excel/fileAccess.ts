@@ -8,9 +8,9 @@ const XLSX = [
 
 export const canWriteFiles = () => typeof window.showOpenFilePicker === 'function';
 
-export async function openWorkbook(): Promise<{ handle: FileSystemFileHandle; buf: ArrayBuffer }> {
-  const [handle] = await window.showOpenFilePicker!({ types: XLSX });
-  return { handle, buf: await (await handle.getFile()).arrayBuffer() };
+export async function openWorkbooks(): Promise<{ handle: FileSystemFileHandle; buf: ArrayBuffer }[]> {
+  const handles = await window.showOpenFilePicker!({ types: XLSX, multiple: true });
+  return Promise.all(handles.map(async (handle) => ({ handle, buf: await (await handle.getFile()).arrayBuffer() })));
 }
 
 export function backupName(name: string, at = new Date()): string {

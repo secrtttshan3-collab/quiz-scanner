@@ -35,12 +35,14 @@ test('previews online scores, leaves doubtful ones unticked, writes the rest wit
   const record = fakeFile('record.xlsx', original), backup = fakeFile('backup.xlsx', new Uint8Array());
   window.showSaveFilePicker = async () => backup as unknown as FileSystemFileHandle;
   window.showOpenFilePicker = async () => [record as unknown as FileSystemFileHandle];
-  state.workbook = {
-    handle: record as unknown as FileSystemFileHandle,
-    name: 'record.xlsx',
-    term: 'prelim',
-    roster: await readRoster(original.slice().buffer as ArrayBuffer, 'prelim'),
-  };
+  state.workbooks = [
+    {
+      handle: record as unknown as FileSystemFileHandle,
+      name: 'record.xlsx',
+      term: 'prelim',
+      roster: await readRoster(original.slice().buffer as ArrayBuffer, 'prelim'),
+    },
+  ];
 
   const el = document.createElement('section');
   document.body.replaceChildren(el);
