@@ -22,10 +22,13 @@ function crop(img: Gray, x: number, y: number, w: number, ht: number, shown: num
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const out = ctx.createImageData(cw, ch);
+    const d = out.data;
     for (let j = 0; j < ch; j++)
       for (let i = 0; i < cw; i++) {
         const v = img.data[(cy + j) * img.w + cx + i] ?? 255;
-        out.data.set([v, v, v, 255], (j * cw + i) * 4);
+        const p = (j * cw + i) * 4;
+        d[p] = d[p + 1] = d[p + 2] = v;
+        d[p + 3] = 255;
       }
     ctx.putImageData(out, 0, 0);
   }
