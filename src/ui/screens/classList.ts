@@ -14,10 +14,14 @@ export const classListScreen: Screen = (el) => {
   const pending = new Map<number, Change>(); // `from` is the name as first read, so a later outside edit is noticed
   let message = '';
   let left = false;
-  let active = 0; // which open record is being edited
+  let activeName: string | undefined; // the record being edited, tracked by name so a picker Remove of another record keeps it
+  const activeIndex = () => {
+    const i = state.workbooks.findIndex((w) => w.name === activeName);
+    return i < 0 ? 0 : i;
+  };
 
   const load = async () => {
-    const wb = state.workbooks[active];
+    const wb = state.workbooks[activeIndex()];
     if (wb && wb.handle !== handle) {
       handle = wb.handle;
       list = undefined;
@@ -34,7 +38,7 @@ export const classListScreen: Screen = (el) => {
 
   /** Writes the pending changes, then lets this device's attendance records follow. */
   const save = async () => {
-    const wb = state.workbooks[active]!;
+    const wb = state.workbooks[activeIndex()]!;
     const changes = [...pending.values()];
     const names = list!.rows.map((r) => normalizeName(r.name)).filter(Boolean);
     const shared = names.filter((n, i) => names.indexOf(n) !== i);
@@ -75,9 +79,9 @@ export const classListScreen: Screen = (el) => {
       h('h1', {}, 'Class list'),
       h('p', { role: 'status' }, message),
       workbookPicker(() => ((message = ''), void load())),
-      recordChooser((i) => ((active = i), (message = ''), void load()), active),
+      recordChooser((i) => ((activeName = state.workbooks[i]?.name), (message = ''), void load()), activeIndex()),
     ].filter((n): n is HTMLElement => !!n);
-    if (!state.workbooks[active] || !list) return el.replaceChildren(...top);
+    if (!state.workbooks[activeIndex()] || !list) return el.replaceChildren(...top);
 
     const { rows, problems } = list;
     const nameAt = (r: ClassRow) => pending.get(r.row)?.to ?? r.name;

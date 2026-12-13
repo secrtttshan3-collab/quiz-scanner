@@ -19,7 +19,11 @@ export const examScreen: Screen = (el) => {
   let message = '';
   let pass = 0;
   let left = false;
-  let active = 0; // which open record this screen acts on
+  let activeName: string | undefined; // the record this screen acts on, tracked by name so a picker Remove of another record keeps it
+  const activeIndex = () => {
+    const i = state.workbooks.findIndex((w) => w.name === activeName);
+    return i < 0 ? 0 : i;
+  };
 
   const reset = () => {
     chosen = new Map();
@@ -52,7 +56,7 @@ export const examScreen: Screen = (el) => {
       h('p', {}, 'In your exam’s Google Sheet choose File → Download → Microsoft Excel (.xlsx), then pick that file here.'),
       h('label', {}, 'Exam spreadsheet', picker),
     ];
-    const wb = state.workbooks[active];
+    const wb = state.workbooks[activeIndex()];
     if (!data || !wb) {
       el.replaceChildren(...top, workbookPicker(redraw));
       return;
@@ -210,7 +214,7 @@ export const examScreen: Screen = (el) => {
           reset();
         }),
         workbookPicker(redraw),
-        recordChooser((i) => ((active = i), (message = ''), redraw()), active),
+        recordChooser((i) => ((activeName = state.workbooks[i]?.name), (message = ''), redraw()), activeIndex()),
         select('Score column', TARGET_COLS.map((c) => [c, c]), col, (v) => {
           column = v;
           message = '';
