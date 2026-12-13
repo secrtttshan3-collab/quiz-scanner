@@ -5,6 +5,7 @@ import { normalizeName, type TargetCol, type Term } from '../excel/classRecord';
 import type { Plan } from '../schedule';
 import type { Mark } from '../scoring';
 import { del, getAll, put } from './db';
+import { scoped } from './profile';
 
 export type BonusEntry = {
   classId: string;
@@ -21,11 +22,11 @@ type MeetingKey = Pick<Meeting, 'classId' | 'term' | 'date'>;
 const meetingKey = (m: MeetingKey) => JSON.stringify([m.classId, m.term, m.date]);
 const bonusKey = (b: BonusKey) => JSON.stringify([b.classId, b.term, b.col, b.student]);
 
-const touch = () => globalThis.localStorage?.setItem('attendance-changed', new Date().toISOString());
-export const markBackedUp = () => globalThis.localStorage?.setItem('attendance-backup', new Date().toISOString());
+const touch = () => globalThis.localStorage?.setItem(scoped('attendance-changed'), new Date().toISOString());
+export const markBackedUp = () => globalThis.localStorage?.setItem(scoped('attendance-backup'), new Date().toISOString());
 export function backupStatus(): { last: string | null; stale: boolean } {
-  const last = globalThis.localStorage?.getItem('attendance-backup') ?? null;
-  const changed = globalThis.localStorage?.getItem('attendance-changed') ?? null;
+  const last = globalThis.localStorage?.getItem(scoped('attendance-backup')) ?? null;
+  const changed = globalThis.localStorage?.getItem(scoped('attendance-changed')) ?? null;
   return { last, stale: !!changed && (!last || changed > last) };
 }
 
@@ -36,9 +37,9 @@ export const allRosters = () => getAll<Roster>('rosters');
 export const keepStorage = async () => void (await globalThis.navigator?.storage?.persist?.());
 
 // Meetings deleted on this device, so a file from another device does not quietly bring them back.
-const deleted = (): string[] => JSON.parse(globalThis.localStorage?.getItem('deleted-meetings') ?? '[]');
+const deleted = (): string[] => JSON.parse(globalThis.localStorage?.getItem(scoped('deleted-meetings')) ?? '[]');
 const noteDeleted = (key: string, gone: boolean) =>
-  globalThis.localStorage?.setItem('deleted-meetings', JSON.stringify([...deleted().filter((k) => k !== key), ...(gone ? [key] : [])]));
+  globalThis.localStorage?.setItem(scoped('deleted-meetings'),JSON.stringify([...deleted().filter((k) => k !== key), ...(gone ? [key] : [])]));
 export const wasDeleted = (m: MeetingKey) => deleted().includes(meetingKey(m));
 
 export async function saveMeeting(m: Meeting): Promise<void> {

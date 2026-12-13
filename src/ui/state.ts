@@ -5,6 +5,7 @@ import type { SheetConfig } from '../geometry';
 import type { GradeResult } from '../omr/pipeline';
 import type { Gray } from '../omr/read';
 import { score, type AnswerKey, type Mark } from '../scoring';
+import { scoped } from '../store/profile';
 import { printedAt, toA, type SetId } from '../sets';
 import { loadKey } from '../store/mapping';
 
@@ -28,7 +29,7 @@ export const state = {
 /** Both paper sizes read in one frame: positions are relative to the corner marks. */
 export const readConfig = (questions: number): SheetConfig => ({ questions, choices: 4, paper: 'long', perPage: 4 });
 
-const STORAGE = 'omr-quiz';
+const STORAGE = scoped('omr-quiz');
 
 export function setQuiz(quiz: Quiz): void {
   const sameSheets =

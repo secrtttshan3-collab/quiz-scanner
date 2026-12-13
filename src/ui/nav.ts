@@ -1,3 +1,4 @@
+import { addTeacher, currentTeacher, switchTeacher, teachers } from '../store/profile';
 import { h } from './dom';
 import { isDark, toggleTheme } from './theme';
 
@@ -22,5 +23,14 @@ export function renderNav(): HTMLElement {
   toggle.addEventListener('click', () => (toggleTheme(), paint()));
   document.addEventListener('themechange', paint);
   paint();
-  return h('nav', { 'aria-label': 'Steps' }, ...ROUTES.map(([name, label]) => h('a', { href: `#/${name}` }, label)), toggle);
+  const who = h('select', { 'aria-label': 'Teacher', class: 'teacher-select' }) as HTMLSelectElement;
+  for (const t of teachers()) who.add(new Option(t.name, t.id, false, t.id === currentTeacher()));
+  who.add(new Option('+ Add teacher…', '+'));
+  who.addEventListener('change', () => {
+    if (who.value !== '+') return switchTeacher(who.value);
+    const name = prompt('Teacher name');
+    if (name?.trim()) addTeacher(name);
+    else who.value = currentTeacher();
+  });
+  return h('nav', { 'aria-label': 'Steps' }, ...ROUTES.map(([name, label]) => h('a', { href: `#/${name}` }, label)), who, toggle);
 }
