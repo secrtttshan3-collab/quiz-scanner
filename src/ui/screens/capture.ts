@@ -6,7 +6,8 @@ import type { Screen } from '../app';
 import { h } from '../dom';
 import { needsSet, openFlags, readConfig, state, type Quiz } from '../state';
 
-const MAX_BATCH = 100;
+const MAX_FILES = 20;
+const MAX_PAGES = 100; // per scanned PDF
 const MAX_SIDE = 2000;
 
 function pixels(source: CanvasImageSource, width: number, height: number, border = 0): ImageData {
@@ -36,8 +37,9 @@ async function pagesOf(files: File[], report: (text: string) => void): Promise<P
     }
     const scans = jpegsInPdf(new Uint8Array(await file.arrayBuffer()));
     if (!scans.length) report(`${file.name}: no scanned pages found. Export the scans as JPG instead.`);
+    if (scans.length > MAX_PAGES) report(`${file.name}: only the first ${MAX_PAGES} pages were read.`);
     out.push(
-      ...scans.map((jpg, i) => ({
+      ...scans.slice(0, MAX_PAGES).map((jpg, i) => ({
         label: `${file.name} page ${i + 1}`,
         image: new Blob([jpg as BlobPart], { type: 'image/jpeg' }),
         border: PDF_BORDER,
@@ -87,17 +89,17 @@ export const captureScreen: Screen = (el) => {
 
   const files = h('input', { type: 'file', accept: 'image/*,application/pdf,.pdf', multiple: true });
   files.addEventListener('change', async () => {
-    const chosen = [...(files.files ?? [])];
-    if (!chosen.length) return;
+    const all = [...(files.files ?? [])];
+    if (!all.length) return;
+    const chosen = all.slice(0, MAX_FILES);
     files.disabled = true;
     try {
       status.textContent = 'Loading the reader…';
       await loadOpenCv();
       const pages = await pagesOf(chosen, report);
-      const batch = pages.slice(0, MAX_BATCH);
-      for (const [i, { label, image, border }] of batch.entries()) {
+      for (const [i, { label, image, border }] of pages.entries()) {
         if (state.quiz !== quiz) break; // the quiz changed mid-batch
-        status.textContent = `Reading ${i + 1} of ${batch.length}…`;
+        status.textContent = `Reading ${i + 1} of ${pages.length}…`;
         await new Promise((r) => setTimeout(r)); // let the page repaint
         try {
           const bitmap = await createImageBitmap(image);
@@ -110,7 +112,7 @@ export const captureScreen: Screen = (el) => {
         }
       }
       status.textContent =
-        pages.length > MAX_BATCH ? `Only the first ${MAX_BATCH} images were read. Select the rest next.` : 'Done.';
+        all.length > MAX_FILES ? `Only the first ${MAX_FILES} files were read. Select the rest next.` : 'Done.';
     } catch (e) {
       status.textContent = `The reader could not start: ${(e as Error).message}`;
     } finally {
@@ -174,7 +176,7 @@ export const captureScreen: Screen = (el) => {
 
   el.append(
     h('p', {}, `Quiz: ${quiz.id} (${quiz.key.length} items). One answer sheet per image or PDF page.`),
-    h('label', {}, `Photos, scans or a scanner PDF (up to ${MAX_BATCH} sheets)`, files),
+    h('label', {}, `Photos, scans or scanner PDFs (up to ${MAX_FILES} files, ${MAX_PAGES} pages each)`, files),
     camera,
     next,
     status,
