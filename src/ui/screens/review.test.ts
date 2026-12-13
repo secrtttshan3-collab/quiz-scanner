@@ -109,6 +109,16 @@ describe('review screen', () => {
     expect(state.sheets.map((s) => s.label)).toEqual(['two.jpg', 'bad.jpg']);
     vi.unstubAllGlobals();
   });
+
+  test('name box suggests students from every open record', () => {
+    state.workbooks = [
+      { handle: {} as FileSystemFileHandle, name: 'a.xlsx', term: 'prelim', roster: [{ row: 8, name: 'Santos, Maria' }] },
+      { handle: {} as FileSystemFileHandle, name: 'b.xlsx', term: 'prelim', roster: [{ row: 8, name: 'Cruz, Ana' }] },
+    ];
+    const [one] = cards(mount());
+    type(one, 'cruz');
+    expect(suggestions(one).map((b) => b.textContent)).toContain('Cruz, Ana');
+  });
 });
 
 describe('review screen with two sets', () => {
