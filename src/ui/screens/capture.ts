@@ -68,7 +68,7 @@ function addSheet(label: string, img: ImageDataLike, result: GradeResult): strin
 }
 
 const grade = (img: ImageDataLike, quiz: Quiz, scan = false) =>
-  gradeImage(img, readConfig(quiz.key.length), quiz.key, quiz.orderB, scan);
+  gradeImage(img, readConfig(quiz.key.length), quiz.key, quiz.orderB, scan, quiz.bonus);
 
 export const captureScreen: Screen = (el) => {
   const quiz = state.quiz;

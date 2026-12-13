@@ -8,7 +8,7 @@ import { score, type AnswerKey, type Mark } from '../scoring';
 import { printedAt, toA, type SetId } from '../sets';
 import { loadKey } from '../store/mapping';
 
-export type Quiz = { id: string; key: AnswerKey; orderB?: number[] };
+export type Quiz = { id: string; key: AnswerKey; orderB?: number[]; bonus?: number[] };
 export type SessionSheet = {
   label: string;
   result: GradeResult;
@@ -36,7 +36,7 @@ export function setQuiz(quiz: Quiz): void {
   if (!sameSheets) state.sheets = []; // scans of another quiz must never be written under this one
   state.quiz = quiz;
   localStorage.setItem(STORAGE, quiz.id);
-  for (const { result } of state.sheets) if (!('error' in result)) result.grade = score(result.answers, quiz.key);
+  for (const { result } of state.sheets) if (!('error' in result)) result.grade = score(result.answers, quiz.key, quiz.bonus);
 }
 
 export function clearQuiz(): void {
@@ -55,7 +55,7 @@ export async function restoreQuiz(): Promise<void> {
 export function resolveItem(sheet: SessionSheet, index: number, mark: Mark): void {
   if (!state.quiz || 'error' in sheet.result) return;
   sheet.result.answers[index] = mark;
-  sheet.result.grade = score(sheet.result.answers, state.quiz.key);
+  sheet.result.grade = score(sheet.result.answers, state.quiz.key, state.quiz.bonus);
   sheet.resolved.add(index);
 }
 
@@ -76,7 +76,7 @@ export function chooseSet(sheet: SessionSheet, set: SetId): void {
   const answers = [...result.answers];
   answers.forEach((_, i) => (answers[toA(i, set, order)] = result.answers[toA(i, from, order)]));
   sheet.resolved = new Set([...sheet.resolved].map((a) => toA(printedAt(a, from, order), set, order)));
-  Object.assign(result, { set, answers, grade: score(answers, quiz.key) });
+  Object.assign(result, { set, answers, grade: score(answers, quiz.key, quiz.bonus) });
 }
 
 /** What would be written, and everything that has to be settled first. */

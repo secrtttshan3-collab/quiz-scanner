@@ -6,11 +6,12 @@ export type Mapping = { workbookId: string; quizId: string; term: Term; col: Tar
 
 const mappingKey = (workbookId: string, quizId: string) => JSON.stringify([workbookId, quizId]);
 
-export type SavedKey = { key: AnswerKey; orderB?: number[] };
+export type SavedKey = { key: AnswerKey; orderB?: number[]; bonus?: number[] };
 
 // A one-set key is stored as a bare list, as keys saved before sets existed are.
-export async function saveKey(id: string, key: AnswerKey, orderB?: number[]): Promise<void> {
-  await put('keys', id, orderB ? { key, orderB } : key);
+export async function saveKey(id: string, key: AnswerKey, orderB?: number[], bonus?: number[]): Promise<void> {
+  const extra = { ...(orderB && { orderB }), ...(bonus?.length && { bonus }) };
+  await put('keys', id, Object.keys(extra).length ? { key, ...extra } : key);
 }
 export async function loadKey(id: string): Promise<SavedKey | undefined> {
   const saved = await get<AnswerKey | SavedKey>('keys', id);

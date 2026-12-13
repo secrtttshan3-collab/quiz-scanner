@@ -1,6 +1,6 @@
 import { MAX_QUESTIONS } from '../../geometry';
-import type { Mark } from '../../scoring';
-import { readKeyFile } from '../../keyImport';
+import { parseBonus, type Mark } from '../../scoring';
+import { readKeyFile, readKeyText } from '../../keyImport';
 import { parseOrder } from '../../sets';
 import { deleteKey, listKeys, loadKey, saveKey, type SavedKey } from '../../store/mapping';
 import type { Screen } from '../app';
@@ -29,6 +29,20 @@ export const keyScreen: Screen = (el) => {
   );
   const saved = h('div');
 
+  const bonus = h('input', { name: 'bonus', autocomplete: 'off', placeholder: 'e.g. 19, 20 (optional)' });
+  bonus.value = state.quiz?.bonus?.join(', ') ?? '';
+  const typed = h('textarea', { name: 'typed', rows: 3, placeholder: 'e.g. 1. A, 2. C, 3. B …  or  ACBDDABC' });
+  const use = (got: { key: Mark[] } | { error: string }, from: string) => {
+    if ('error' in got) {
+      status.textContent = got.error;
+      return;
+    }
+    chosen.splice(0, chosen.length, ...got.key);
+    count.value = String(got.key.length);
+    render();
+    status.textContent = `Read ${got.key.length} answers from ${from}. Check them, then press Save key.`;
+  };
+
   const importFile = h('input', {
     type: 'file',
     accept: '.docx,.xlsx',
@@ -37,14 +51,7 @@ export const keyScreen: Screen = (el) => {
       if (!file) return;
       const got = await readKeyFile(file.name, await file.arrayBuffer());
       importFile.value = '';
-      if ('error' in got) {
-        status.textContent = got.error;
-        return;
-      }
-      chosen.splice(0, chosen.length, ...got.key);
-      count.value = String(got.key.length);
-      render();
-      status.textContent = `Read ${got.key.length} answers from ${file.name}. Check them, then press Save key.`;
+      use(got, file.name);
     },
   });
 
@@ -57,10 +64,11 @@ export const keyScreen: Screen = (el) => {
   setb.addEventListener('change', preview);
   order.addEventListener('input', preview);
 
-  const fill = ({ key, orderB }: SavedKey) => {
+  const fill = ({ key, orderB, bonus: marked }: SavedKey) => {
     chosen.splice(0, chosen.length, ...usable(key));
     count.value = String(key.length);
     setb.checked = !!orderB;
+    bonus.value = marked?.join(', ') ?? '';
     order.value = orderB?.join(', ') ?? '';
     render();
   };
@@ -79,7 +87,7 @@ export const keyScreen: Screen = (el) => {
       h(
         'li',
         {},
-        `${id} (${quiz.key.length}${quiz.orderB ? ', A/B' : ''}) `,
+        `${id} (${quiz.key.length}${quiz.orderB ? ', A/B' : ''}${quiz.bonus ? ', bonus' : ''}) `,
         h(
           'button',
           {
@@ -143,6 +151,11 @@ export const keyScreen: Screen = (el) => {
     else if (!total) status.textContent = `Enter 1 to ${MAX_QUESTIONS} items.`;
     else if (missing.length) status.textContent = `No answer chosen for item ${missing.join(', ')}.`;
     else {
+      const bonusItems = parseBonus(bonus.value, total);
+      if (typeof bonusItems === 'string') {
+        status.textContent = bonusItems;
+        return;
+      }
       const orderB = setb.checked ? parseOrder(order.value, total) : undefined;
       if (typeof orderB === 'string') {
         status.textContent = orderB;
@@ -153,8 +166,8 @@ export const keyScreen: Screen = (el) => {
         (state.quiz?.id !== id || state.quiz.key.length !== total || String(state.quiz.orderB) !== String(orderB));
       if (discards && !window.confirm(`This removes the ${state.sheets.length} scanned sheets of the previous quiz. Continue?`)) return;
       const key = chosen.slice(0, total) as Mark[];
-      await saveKey(id, key, orderB);
-      setQuiz({ id, key, orderB });
+      await saveKey(id, key, orderB, bonusItems);
+      setQuiz({ id, key, orderB, bonus: bonusItems.length ? bonusItems : undefined });
       status.textContent = `Saved “${id}” (${total} items).`;
       await list();
     }
@@ -168,6 +181,9 @@ export const keyScreen: Screen = (el) => {
       h('label', {}, 'Quiz name', name),
       h('label', {}, 'Number of items', count),
       h('label', {}, 'Import from Word or Excel (optional)', importFile),
+      h('label', { class: 'wide' }, 'Or type / paste the key', typed),
+      h('button', { type: 'button', onclick: () => use(readKeyText(typed.value), 'the typed key') }, 'Use typed key'),
+      h('label', {}, 'Bonus items (always counted correct)', bonus),
       grid,
       h('p', {}, h('label', {}, setb, 'This quiz has a Set B')),
       orderField,

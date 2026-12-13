@@ -28,14 +28,22 @@ async function lines(name: string, bytes: ArrayBuffer): Promise<string[]> {
   return out;
 }
 
+/** Typed or pasted key: lines or comma-separated "1. A, 2. B", or a plain run of letters like ABCDDA. */
+export function readKeyText(text: string): { key: Mark[] } | { error: string } {
+  const letters = /^[\sA-Da-d,;]*$/.test(text) ? [...text.replace(/[\s,;]/g, '')] : null;
+  return keyFromLines(letters ?? text.split(/[\n,;]+/));
+}
+
 /** The answer key in a file, or why it cannot be read. Accepts "1. A", "2) b", "3 - C", a "1 | A" table, or a bare column of letters. */
 export async function readKeyFile(name: string, bytes: ArrayBuffer): Promise<{ key: Mark[] } | { error: string }> {
-  let all: string[];
   try {
-    all = await lines(name, bytes);
+    return keyFromLines(await lines(name, bytes));
   } catch (e) {
     return { error: (e as Error).message };
   }
+}
+
+function keyFromLines(all: string[]): { key: Mark[] } | { error: string } {
   const key: Mark[] = [];
   let next = 1;
   for (const line of all) {

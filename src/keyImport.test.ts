@@ -2,7 +2,7 @@
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { expect, it } from 'vitest';
-import { readKeyFile } from './keyImport';
+import { readKeyFile, readKeyText } from './keyImport';
 
 const buf = (b: Uint8Array) => b.slice().buffer as ArrayBuffer;
 
@@ -27,4 +27,10 @@ it('reads Excel with numbers, or a bare letter column', async () => {
 
 it('rejects other files and empty ones', async () => {
   expect(await readKeyFile('k.pdf', new ArrayBuffer(0))).toHaveProperty('error');
+});
+
+it('reads a typed key as lines, commas or a run of letters', () => {
+  expect(readKeyText('1. a, 2) B\n3 C')).toEqual({ key: ['A', 'B', 'C'] });
+  expect(readKeyText('abcd')).toEqual({ key: ['A', 'B', 'C', 'D'] });
+  expect(readKeyText('hello')).toHaveProperty('error');
 });
