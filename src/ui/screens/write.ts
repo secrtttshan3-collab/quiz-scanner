@@ -72,6 +72,14 @@ export const writeScreen: Screen = (el) => {
       else byRecord.set(where[0], [...(byRecord.get(where[0]) ?? []), item]);
     }
 
+    // A side export built from the in-memory rosters alone: never reads or writes the record, never
+    // blocked, and leaves state.unsaved alone. Built before the file read so it survives a read failure.
+    const downloadBtn = h('button', { type: 'button' }, 'Download results (Excel)');
+    downloadBtn.addEventListener('click', async () => {
+      const bytes = await buildResultsFile(resultsFromState(state.workbooks, byRecord, max));
+      download(resultsFileName(quiz.id), bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+
     // The column as it stands in each record that will be written, for the overwrite warning.
     let infos: { wb: Workbook; items: WriteItem[]; replaced: number; regraded: boolean; max0: number | null }[];
     try {
@@ -89,7 +97,7 @@ export const writeScreen: Screen = (el) => {
         }),
       );
     } catch (e) {
-      el.replaceChildren(heading, workbookPicker(redraw), h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`));
+      el.replaceChildren(heading, workbookPicker(redraw), h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`), downloadBtn);
       return;
     }
     if (left || current !== pass) return;
@@ -162,13 +170,6 @@ export const writeScreen: Screen = (el) => {
 
     const warn = (text: string, names: string[]) => names.length > 0 && h('p', { class: 'warn' }, `${text}: ${names.join('; ')}`);
     const inUse = infos.filter((x) => x.replaced > 0).map((x) => x.wb.name);
-
-    // A side export: never reads or writes the record, never blocked, and leaves state.unsaved alone.
-    const downloadBtn = h('button', { type: 'button' }, 'Download results (Excel)');
-    downloadBtn.addEventListener('click', async () => {
-      const bytes = await buildResultsFile(resultsFromState(state.workbooks, byRecord, max));
-      download(resultsFileName(quiz.id), bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    });
 
     el.replaceChildren(
       ...[

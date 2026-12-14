@@ -209,3 +209,21 @@ test('resultsFromState: one record per open workbook, scores keyed by normalized
   expect(recs[0].max).toBe(10);
   expect(recs[1].scores.size).toBe(0); // no matched items -> every row blank
 });
+
+test('download button still renders when the record file cannot be read', async () => {
+  state.quiz = { id: 'Quiz 1', key };
+  state.sheets = [sheet('one.jpg', 'Santos, Maria', ['A', 'B', 'C'])];
+  state.workbooks = [{
+    handle: { getFile: async () => { throw new Error('locked'); } } as unknown as FileSystemFileHandle,
+    name: 'record.xlsx',
+    term: 'prelim',
+    roster: [{ row: 8, name: 'Santos, Maria' }],
+  }];
+
+  const el = document.createElement('section');
+  document.body.replaceChildren(el);
+  writeScreen(el);
+  await vi.waitFor(() => expect(el.textContent).toContain('Could not read the file'), { timeout: 20_000 });
+  const labels = [...el.querySelectorAll('button')].map((b) => b.textContent);
+  expect(labels).toContain('Download results (Excel)'); // the export never needed the record file
+});
