@@ -1,4 +1,5 @@
 // Per-item results of a quiz: how many got it, what they chose, and the discrimination index.
+import { toCsv as csv } from './csv';
 import type { Mark } from './scoring';
 
 export type ItemStat = {
@@ -46,9 +47,11 @@ export function verdict(d: number): 'very good' | 'good' | 'marginal' | 'poor' |
 }
 
 export function toCsv(stats: ItemStat[]): string {
-  const rows = stats.map(({ item, key, correct, counts: c, discrimination: d }) =>
-    [item, key, Math.round(correct * 100), c.A, c.B, c.C, c.D, c.E, c.blank, d === null ? '' : d.toFixed(2),
-      d === null ? '' : verdict(d), correct < RETEACH_BELOW ? 'reteach' : ''].join(','),
+  return csv(
+    'Item,Key,Correct %,A,B,C,D,E,Blank,Discrimination,Verdict,Reteach',
+    stats.map(({ item, key, correct, counts: c, discrimination: d }) => [
+      item, key, Math.round(correct * 100), c.A, c.B, c.C, c.D, c.E, c.blank,
+      d === null ? '' : d.toFixed(2), d === null ? '' : verdict(d), correct < RETEACH_BELOW ? 'reteach' : '',
+    ]),
   );
-  return ['Item,Key,Correct %,A,B,C,D,E,Blank,Discrimination,Verdict,Reteach', ...rows].join('\n') + '\n';
 }

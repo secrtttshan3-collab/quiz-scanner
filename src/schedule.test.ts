@@ -24,5 +24,5 @@ test('counts behind and ahead against today', () => {
   rows[0].done = true;
   rows[3].done = true;
   expect(progress(rows, '2026-12-29')).toEqual({ done: 2, behind: 2, ahead: 1 }); // Loops and Arrays are overdue, Files taught early
-  expect(toCsv(rows).split('\n')[1]).toBe('"Intro",2,2026-12-14,2026-12-21,yes');
+  expect(toCsv(rows).split('\n')[1]).toBe('Intro,2,2026-12-14,2026-12-21,yes');
 });

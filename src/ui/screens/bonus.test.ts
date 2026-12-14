@@ -65,7 +65,7 @@ describe('bonus screen', () => {
       throw new DOMException('', 'AbortError');
     };
     button().click();
-    await vi.waitFor(() => expect(el.textContent).toContain('Cancelled'), slow);
+    await vi.waitFor(() => expect(el.textContent).toContain('cancelled'), slow);
     expect(await cell(record.content, 'S8')).toBe(38);
     expect(await allBonuses()).toEqual([]);
 

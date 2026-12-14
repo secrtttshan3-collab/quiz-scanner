@@ -1,6 +1,6 @@
 import { TARGET_COLS, columnInfo, normalizeName, writeScores, type TargetCol, type Term, type WriteItem } from '../../excel/classRecord';
 import { buildResultsFile, resultsFileName, type ResultsRecord } from '../../excel/resultsFile';
-import { saveWorkbookWithBackup } from '../../excel/fileAccess';
+import { saveWorkbookWithBackup, writeError } from '../../excel/fileAccess';
 import { getMapping, saveMapping } from '../../store/mapping';
 import { allBonuses, saveBonuses } from '../../store/records';
 import type { Screen } from '../app';
@@ -32,15 +32,6 @@ export const writeScreen: Screen = (el) => {
   let message = '';
   let pass = 0;
   let left = false;
-
-  const why = (e: unknown) => {
-    const { name, message: m } = e as Error;
-    return name === 'SecurityError'
-      ? 'nothing was written, click again'
-      : name === 'AbortError'
-        ? 'cancelled'
-        : `${m}. If the file is open in Excel, close it and try again`;
-  };
 
   const redraw = async () => {
     const current = ++pass;
@@ -155,7 +146,7 @@ export const writeScreen: Screen = (el) => {
           wrote.push(`Wrote ${n} score${n === 1 ? '' : 's'} to ${wb.name} (${wb.term}, column ${col}).`);
           missedAll.push(...missed);
         } catch (e) {
-          failed.push(`${wb.name}: ${why(e)}`);
+          failed.push(`${wb.name}: ${writeError(e)}`);
         }
       }
       state.unsaved = plan.unassigned.length + unmatched.length + collisions.length + missedAll.length + failed.length > 0;

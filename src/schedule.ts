@@ -1,5 +1,6 @@
 // Syllabus topics laid onto class days, with progress against today's date.
 import { localDate } from './attendance';
+import { toCsv as csv } from './csv';
 
 export type Topic = { title: string; meetings: number; done: boolean };
 export type Plan = { id: string; start: string; days: number[]; skip: string[]; topics: Topic[] }; // days: 0 = Sunday
@@ -44,4 +45,4 @@ export function progress(rows: Row[], today = localDate()) {
 }
 
 export const toCsv = (rows: Row[]) =>
-  ['Topic,Meetings,From,To,Taught', ...rows.map((r) => [`"${r.title.replaceAll('"', '""')}"`, r.meetings, r.from, r.to, r.done ? 'yes' : ''].join(','))].join('\n');
+  csv('Topic,Meetings,From,To,Taught', rows.map((r) => [r.title, r.meetings, r.from, r.to, r.done ? 'yes' : '']));

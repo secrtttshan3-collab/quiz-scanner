@@ -1,4 +1,6 @@
 // Direct read/write of the teacher's own file (desktop Chrome and Edge).
+import { localDate } from '../attendance';
+
 const XLSX = [
   {
     description: 'Excel workbook',
@@ -15,10 +17,16 @@ export async function openWorkbooks(): Promise<{ handle: FileSystemFileHandle; b
 
 export function backupName(name: string, at = new Date()): string {
   const two = (n: number) => String(n).padStart(2, '0');
-  const stamp =
-    `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ` +
-    `${two(at.getHours())}-${two(at.getMinutes())}-${two(at.getSeconds())}`;
-  return `${name.replace(/\.xlsx$/i, '')} (backup ${stamp}).xlsx`;
+  const time = `${two(at.getHours())}-${two(at.getMinutes())}-${two(at.getSeconds())}`;
+  return `${name.replace(/\.xlsx$/i, '')} (backup ${localDate(at)} ${time}).xlsx`;
+}
+
+/** Why a save failed, as a fragment to drop into a message for the teacher. */
+export function writeError(e: unknown): string {
+  const { name, message } = e as Error;
+  if (name === 'SecurityError') return 'click the button again';
+  if (name === 'AbortError') return 'cancelled';
+  return `${message}. If the file is open in Excel, close it and try again`;
 }
 
 async function write(handle: FileSystemFileHandle, data: ArrayBuffer | Uint8Array) {

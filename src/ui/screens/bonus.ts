@@ -2,7 +2,7 @@
 import { pointsEarned } from '../../attendance';
 import { BONUS_COLS, applyPlan, planBonus, type BonusRow } from '../../bonus';
 import { columnCells, normalizeName, writeScores, type TargetCol } from '../../excel/classRecord';
-import { saveWorkbookWithBackup } from '../../excel/fileAccess';
+import { saveWorkbookWithBackup, writeError } from '../../excel/fileAccess';
 import { allBonuses, allMeetings, backupStatus, saveBonuses } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
@@ -106,13 +106,7 @@ export const bonusScreen: Screen = (el) => {
           return result.bytes;
         });
       } catch (e) {
-        const { name, message: why } = e as Error;
-        message =
-          name === 'SecurityError'
-            ? 'Nothing was written. Click the button again.'
-            : name === 'AbortError'
-              ? 'Cancelled. Nothing was written.'
-              : `Nothing was written: ${why}. If the file is open in Excel, close it and try again.`;
+        message = `Nothing was written: ${writeError(e)}.`;
         return redraw();
       }
       try {
