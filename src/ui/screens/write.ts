@@ -1,9 +1,10 @@
 import { TARGET_COLS, columnInfo, normalizeName, writeScores, type TargetCol, type Term, type WriteItem } from '../../excel/classRecord';
+import { buildResultsFile, resultsFileName, type ResultsRecord } from '../../excel/resultsFile';
 import { saveWorkbookWithBackup } from '../../excel/fileAccess';
 import { getMapping, saveMapping } from '../../store/mapping';
 import { allBonuses, saveBonuses } from '../../store/records';
 import type { Screen } from '../app';
-import { h } from '../dom';
+import { download, h } from '../dom';
 import { state, writePlan, type Workbook } from '../state';
 import { workbookPicker } from '../workbook';
 
@@ -14,6 +15,16 @@ export async function returnBonus(classId: string, term: Term, col: TargetCol, n
   const students = new Set(names.map(normalizeName));
   const used = (await allBonuses()).filter((b) => b.classId === classId && b.term === term && b.col === col && students.has(b.student));
   await saveBonuses([], used);
+}
+
+/** One results sheet per open record: its roster, the scores matched to it (keyed by normalized name), and the maximum. */
+export function resultsFromState(workbooks: Workbook[], byRecord: Map<Workbook, WriteItem[]>, max: number): ResultsRecord[] {
+  return workbooks.map((wb) => ({
+    fileName: wb.name,
+    roster: wb.roster,
+    scores: new Map((byRecord.get(wb) ?? []).map((i) => [normalizeName(i.name), i.score])),
+    max,
+  }));
 }
 
 export const writeScreen: Screen = (el) => {
@@ -152,6 +163,13 @@ export const writeScreen: Screen = (el) => {
     const warn = (text: string, names: string[]) => names.length > 0 && h('p', { class: 'warn' }, `${text}: ${names.join('; ')}`);
     const inUse = infos.filter((x) => x.replaced > 0).map((x) => x.wb.name);
 
+    // A side export: never reads or writes the record, never blocked, and leaves state.unsaved alone.
+    const downloadBtn = h('button', { type: 'button' }, 'Download results (Excel)');
+    downloadBtn.addEventListener('click', async () => {
+      const bytes = await buildResultsFile(resultsFromState(state.workbooks, byRecord, max));
+      download(resultsFileName(quiz.id), bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+
     el.replaceChildren(
       ...[
         heading,
@@ -184,6 +202,7 @@ export const writeScreen: Screen = (el) => {
           h('div', {}, h('p', {}, `${wb.name}:`), h('ul', {}, ...items.map((i) => h('li', {}, `${i.name}: ${i.score} / ${max}`)))),
         ),
         button,
+        downloadBtn,
       ].filter((n): n is HTMLElement => !!n),
     );
   };

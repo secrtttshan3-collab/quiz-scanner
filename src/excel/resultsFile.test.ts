@@ -16,8 +16,8 @@ test('one sheet per record: header, roster order, No. = row - 7, Out of = max', 
     scores: new Map([[normalizeName('Dela Cruz, Juan'), 18]]),
     max: 20,
   }]))).getWorksheet('Grade 7 - Rizal')!;
-  expect(ws.getRow(1).values.slice(1)).toEqual(['No.', 'Name', 'Score', 'Out of']);
-  expect(ws.getRow(2).values.slice(1)).toEqual([1, 'Dela Cruz, Juan', 18, 20]);
+  expect((ws.getRow(1).values as unknown[]).slice(1)).toEqual(['No.', 'Name', 'Score', 'Out of']);
+  expect((ws.getRow(2).values as unknown[]).slice(1)).toEqual([1, 'Dela Cruz, Juan', 18, 20]);
   expect(ws.getRow(3).getCell(3).value).toBeNull();   // no scanned sheet -> blank score
   expect(ws.getRow(3).getCell(4).value).toBe(20);     // still listed, Out of present
 });

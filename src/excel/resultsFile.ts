@@ -24,7 +24,7 @@ function sheetName(fileName: string, used: Set<string>): string {
   return name;
 }
 
-export async function buildResultsFile(records: ResultsRecord[]): Promise<Uint8Array> {
+export async function buildResultsFile(records: ResultsRecord[]): Promise<Uint8Array<ArrayBuffer>> {
   const wb = new ExcelJS.Workbook();
   const used = new Set<string>();
   for (const { fileName, roster, scores, max } of records) {

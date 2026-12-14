@@ -5,12 +5,12 @@ import { readFileSync } from 'node:fs';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { describe, expect, test, vi } from 'vitest';
-import { readRoster } from '../../excel/classRecord';
+import { normalizeName, readRoster } from '../../excel/classRecord';
 import { score, type Mark } from '../../scoring';
 import { getMapping } from '../../store/mapping';
-import { state, writePlan, type SessionSheet } from '../state';
+import { state, writePlan, type SessionSheet, type Workbook } from '../state';
 import { fakeFile } from '../testFiles';
-import { writeScreen } from './write';
+import { resultsFromState, writeScreen } from './write';
 
 const key: Mark[] = ['A', 'B', 'C'];
 const sheet = (label: string, student: string | undefined, answers: Mark[]): SessionSheet => ({
@@ -197,4 +197,15 @@ describe('write screen across several records', () => {
     await mount(false);
     expect(button()).toBeNull(); // the picker is shown, not a write button
   });
+});
+
+test('resultsFromState: one record per open workbook, scores keyed by normalized name', () => {
+  const a = { handle: {} as any, name: 'A.xlsx', term: 'prelim', roster: [{ row: 8, name: 'Juan' }] } as Workbook;
+  const b = { handle: {} as any, name: 'B.xlsx', term: 'prelim', roster: [{ row: 8, name: 'Maria' }] } as Workbook;
+  const byRecord = new Map([[a, [{ name: 'Juan', score: 7 }]]]);
+  const recs = resultsFromState([a, b], byRecord, 10);
+  expect(recs.map((r) => r.fileName)).toEqual(['A.xlsx', 'B.xlsx']);
+  expect(recs[0].scores.get(normalizeName('Juan'))).toBe(7);
+  expect(recs[0].max).toBe(10);
+  expect(recs[1].scores.size).toBe(0); // no matched items -> every row blank
 });
