@@ -227,3 +227,27 @@ test('download button still renders when the record file cannot be read', async 
   const labels = [...el.querySelectorAll('button')].map((b) => b.textContent);
   expect(labels).toContain('Download results (Excel)'); // the export never needed the record file
 });
+
+test('a failed results download shows a message instead of failing silently', async () => {
+  state.quiz = { id: 'Quiz 1', key };
+  state.sheets = [sheet('one.jpg', 'Santos, Maria', ['A', 'B', 'C'])];
+  state.workbooks = [{
+    handle: { getFile: async () => { throw new Error('locked'); } } as unknown as FileSystemFileHandle,
+    name: 'record.xlsx',
+    term: 'prelim',
+    roster: [{ row: 8, name: 'Santos, Maria' }],
+  }];
+  const realCreate = URL.createObjectURL;
+  URL.createObjectURL = () => { throw new Error('boom'); };
+  try {
+    const el = document.createElement('section');
+    document.body.replaceChildren(el);
+    writeScreen(el);
+    const dl = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Download results (Excel)');
+    await vi.waitFor(() => expect(dl()).toBeTruthy(), { timeout: 20_000 });
+    dl()!.click();
+    await vi.waitFor(() => expect(el.textContent).toContain('Could not build the results file'), { timeout: 20_000 });
+  } finally {
+    URL.createObjectURL = realCreate;
+  }
+});

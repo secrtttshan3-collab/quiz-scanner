@@ -76,8 +76,13 @@ export const writeScreen: Screen = (el) => {
     // blocked, and leaves state.unsaved alone. Built before the file read so it survives a read failure.
     const downloadBtn = h('button', { type: 'button' }, 'Download results (Excel)');
     downloadBtn.addEventListener('click', async () => {
-      const bytes = await buildResultsFile(resultsFromState(state.workbooks, byRecord, max));
-      download(resultsFileName(quiz.id), bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      try {
+        const bytes = await buildResultsFile(resultsFromState(state.workbooks, byRecord, max));
+        download(resultsFileName(quiz.id), bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      } catch (e) {
+        message = `Could not build the results file: ${(e as Error).message}`;
+        redraw();
+      }
     });
 
     // The column as it stands in each record that will be written, for the overwrite warning.
@@ -97,7 +102,7 @@ export const writeScreen: Screen = (el) => {
         }),
       );
     } catch (e) {
-      el.replaceChildren(heading, workbookPicker(redraw), h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`), downloadBtn);
+      el.replaceChildren(heading, workbookPicker(redraw), h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`), h('p', { role: 'status' }, message), downloadBtn);
       return;
     }
     if (left || current !== pass) return;
