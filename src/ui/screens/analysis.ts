@@ -116,22 +116,26 @@ export const analysisScreen: Screen = (el) => {
       .map((a) =>
         h(
           'li',
-          {},
-          `${a.title} - ${a.section} (${a.date}) `,
-          h('button', { type: 'button', onclick: () => ((opened = a), (message = ''), void redraw()) }, 'Open'),
-          ' ',
+          { class: 'card' },
+          h('h3', { class: 'card-title' }, a.title),
+          h('p', { class: 'card-meta' }, `${a.section} (${a.date})`),
           h(
-            'button',
-            {
-              type: 'button',
-              onclick: async () => {
-                if (!confirm(`Delete the saved results of ${a.title} - ${a.section}?`)) return;
-                await deleteAnalysis(a);
-                opened = undefined;
-                redraw();
+            'div',
+            { class: 'card-actions' },
+            h('button', { type: 'button', onclick: () => ((opened = a), (message = ''), void redraw()) }, 'Open'),
+            h(
+              'button',
+              {
+                type: 'button',
+                onclick: async () => {
+                  if (!confirm(`Delete the saved results of ${a.title} - ${a.section}?`)) return;
+                  await deleteAnalysis(a);
+                  opened = undefined;
+                  redraw();
+                },
               },
-            },
-            'Delete',
+              'Delete',
+            ),
           ),
         ),
       );

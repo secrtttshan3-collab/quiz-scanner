@@ -78,7 +78,7 @@ describe('key screen: sets and the saved list', () => {
     text.dispatchEvent(new Event('input'));
   };
   const row = async (el: HTMLElement, name: string, action: 'Open' | 'Delete') => {
-    const find = () => [...el.querySelectorAll('li')].find((li) => li.textContent!.startsWith(name + ' ('));
+    const find = () => [...el.querySelectorAll('li')].find((li) => li.querySelector('.card-title')?.textContent === name);
     await vi.waitFor(() => expect(find()).toBeDefined());
     [...find()!.querySelectorAll('button')].find((b) => b.textContent === action)!.click();
   };
@@ -93,7 +93,11 @@ describe('key screen: sets and the saved list', () => {
     save();
     await vi.waitFor(() => expect(state.quiz?.orderB).toEqual([3, 1, 2]));
     expect((await loadKey('Sets'))!.orderB).toEqual([3, 1, 2]);
-    await vi.waitFor(() => expect(el.textContent).toContain('Sets (3, A/B)'));
+    await vi.waitFor(() => {
+      const li = [...el.querySelectorAll('li')].find((x) => x.querySelector('.card-title')?.textContent === 'Sets');
+      expect(li?.textContent).toContain('3 items');
+      expect(li?.textContent).toContain('Set A / B');
+    });
   });
 
   test('will not save an order that no longer covers every item', async () => {

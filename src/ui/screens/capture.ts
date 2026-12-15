@@ -58,7 +58,6 @@ export const captureScreen: Screen = (el) => {
   const report = (text: string) => log.append(h('li', {}, text));
   let left = false;
   let stream: MediaStream | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
 
   const files = h('input', { type: 'file', accept: 'image/*,application/pdf,.pdf', multiple: true });
   files.addEventListener('change', async () => {
@@ -95,35 +94,16 @@ export const captureScreen: Screen = (el) => {
   });
 
   const video = h('video', { playsinline: true, muted: true, hidden: true });
-  const next = h('button', { type: 'button', class: 'primary', hidden: true }, 'Scan next sheet');
+  const shoot = h('button', { type: 'button', class: 'primary', hidden: true }, 'Capture now');
   const camera = h('button', { type: 'button' }, 'Use camera');
-  let previous = '';
   let count = 0;
 
-  const watch = () => {
-    if (left || state.quiz !== quiz) return;
-    if (video.videoWidth) {
-      const img = pixels(video, video.videoWidth, video.videoHeight);
-      const result = grade(img, quiz);
-      const seen = 'error' in result ? '' : `${result.set} ${result.answers.join()}`;
-      // Accept only two identical readings in a row, so a moving or blurred frame is not recorded.
-      if (seen && seen === previous) {
-        const text = addSheet(`Camera sheet ${++count}`, img, result);
-        report(text);
-        status.textContent = text;
-        next.hidden = false;
-        return;
-      }
-      previous = seen;
-    }
-    timer = setTimeout(watch, 400);
-  };
-
-  next.addEventListener('click', () => {
-    next.hidden = true;
-    previous = '';
-    status.textContent = 'Point the camera at the next sheet.';
-    watch();
+  shoot.addEventListener('click', () => {
+    if (!video.videoWidth) return;
+    const img = pixels(video, video.videoWidth, video.videoHeight);
+    const text = addSheet(`Camera sheet ${++count}`, img, grade(img, quiz, true));
+    report(text);
+    status.textContent = text;
   });
 
   camera.addEventListener('click', async () => {
@@ -139,8 +119,8 @@ export const captureScreen: Screen = (el) => {
       video.hidden = false;
       await video.play();
       await loadOpenCv();
-      status.textContent = 'Hold the sheet flat with all four corner squares in view.';
-      watch();
+      shoot.hidden = false;
+      status.textContent = 'Hold the sheet flat, all four corner squares in view, then tap Capture now.';
     } catch (e) {
       camera.disabled = false;
       status.textContent = `Camera unavailable: ${(e as Error).message}`;
@@ -152,7 +132,7 @@ export const captureScreen: Screen = (el) => {
     examPicker(() => window.dispatchEvent(new Event('hashchange'))),
     h('label', {}, `Photos, scans or scanner PDFs (up to ${MAX_FILES} files, ${MAX_PAGES} pages each)`, files),
     camera,
-    next,
+    shoot,
     status,
     video,
     log,
@@ -160,7 +140,6 @@ export const captureScreen: Screen = (el) => {
 
   return () => {
     left = true;
-    clearTimeout(timer);
     stream?.getTracks().forEach((t) => t.stop());
   };
 };
