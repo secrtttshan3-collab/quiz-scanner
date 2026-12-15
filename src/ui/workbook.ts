@@ -1,8 +1,9 @@
 // Choosing the class records and their term sheet, shared by the review, write, class-list, bonus and exam screens.
 import { TERMS, readRoster, type Term } from '../excel/classRecord';
 import { canWriteFiles, openWorkbooks } from '../excel/fileAccess';
+import { listKeys } from '../store/mapping';
 import { h } from './dom';
-import { state, type Workbook } from './state';
+import { state, switchQuiz, type Workbook } from './state';
 
 // Why a record could not be read for the chosen term, by record name. Module-level so it survives the
 // screen redraw that follows an open or term change (the picker is rebuilt fresh on every redraw).
@@ -28,6 +29,23 @@ export function recordChooser(onPick: (index: number) => void, current: number):
   const select = h('select', {}, ...state.workbooks.map((w, i) => h('option', { value: String(i), selected: i === current }, w.name)));
   select.addEventListener('change', () => onPick(Number(select.value)));
   return h('label', {}, 'Which record', select);
+}
+
+/** A dropdown of saved exams; choosing one makes it the current exam everywhere, then calls onChange. */
+export function examPicker(onChange: () => void): HTMLElement {
+  const select = h('select', { 'aria-label': 'Exam' });
+  select.addEventListener('change', async () => {
+    if (await switchQuiz(select.value)) onChange();
+    else select.value = state.quiz?.id ?? '';
+  });
+  void listKeys().then((keys) =>
+    select.replaceChildren(
+      ...(keys.length
+        ? keys.map(({ id, key }) => h('option', { value: id, selected: id === state.quiz?.id }, `${id} (${key.length})`))
+        : [h('option', { disabled: true }, 'No saved exams')]),
+    ),
+  );
+  return h('label', {}, 'Exam', select);
 }
 
 export function workbookPicker(onChange: () => void): HTMLElement {
