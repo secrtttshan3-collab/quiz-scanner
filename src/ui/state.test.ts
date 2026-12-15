@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { saveKey } from '../store/mapping';
 import { state, switchQuiz, type SessionSheet } from './state';
 
-const aSheet = () => ({ label: 's', result: { error: 'x' }, resolved: new Set<number>() } as SessionSheet);
+const aSheet = () => ({ label: 's', result: { error: 'not_detected' }, resolved: new Set<number>() } as SessionSheet);
 beforeEach(() => { state.quiz = null; state.sheets = []; localStorage.clear(); });
 
 test('activates a saved exam', async () => {

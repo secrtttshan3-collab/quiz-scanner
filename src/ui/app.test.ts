@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto';
 import { describe, expect, test } from 'vitest';
 import { mountApp } from './app';
 

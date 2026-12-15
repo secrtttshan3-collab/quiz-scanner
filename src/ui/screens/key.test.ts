@@ -144,7 +144,7 @@ describe('key screen: sets and the saved list', () => {
   test('Open keeps the current exam and its sheets when the discard is declined', async () => {
     await saveKey('Quiz A', ['A', 'B']);
     state.quiz = { id: 'Quiz B', key: ['C'] };
-    state.sheets = [{ label: 's', result: { error: 'x' }, resolved: new Set() } as SessionSheet];
+    state.sheets = [{ label: 's', result: { error: 'not_detected' }, resolved: new Set() } as SessionSheet];
     const { el } = mount();
     vi.stubGlobal('confirm', () => false);
     await vi.waitFor(() => expect([...el.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Open Quiz A')).toBe(true));
