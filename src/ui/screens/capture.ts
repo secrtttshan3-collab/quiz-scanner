@@ -4,6 +4,7 @@ import type { Gray } from '../../omr/read';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { needsSet, openFlags, readConfig, state, type Quiz } from '../state';
+import { examPicker } from '../workbook';
 import { MAX_PAGES, pagesOf } from './pdfPages';
 
 const MAX_FILES = 20;
@@ -148,6 +149,7 @@ export const captureScreen: Screen = (el) => {
 
   el.append(
     h('p', {}, `Quiz: ${quiz.id} (${quiz.key.length} items). One answer sheet per image or PDF page.`),
+    examPicker(() => window.dispatchEvent(new Event('hashchange'))),
     h('label', {}, `Photos, scans or scanner PDFs (up to ${MAX_FILES} files, ${MAX_PAGES} pages each)`, files),
     camera,
     next,

@@ -6,7 +6,7 @@ import { printedAt } from '../../sets';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { chooseSet, needsSet, openFlags, readConfig, resolveItem, state, type SessionSheet } from '../state';
-import { workbookPicker } from '../workbook';
+import { examPicker, workbookPicker } from '../workbook';
 
 const SUGGESTIONS = 8;
 
@@ -47,6 +47,7 @@ export const reviewScreen: Screen = (el) => {
     }
     el.append(
       h('p', {}, `Quiz: ${quiz.id}. ${state.sheets.length} sheets.`),
+      examPicker(redraw),
       workbookPicker(redraw),
       ...state.sheets.map((s, i) => card(s, i, quiz.key.length)),
       h('p', {}, h('a', { href: '#/write' }, 'Continue to Class record')),

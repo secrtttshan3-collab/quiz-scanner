@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Mark } from '../../scoring';
 import { score } from '../../scoring';
@@ -33,6 +34,7 @@ describe('review screen', () => {
   beforeEach(() => {
     HTMLCanvasElement.prototype.getContext = () => null; // jsdom cannot draw
     HTMLElement.prototype.scrollIntoView = () => {}; // jsdom has no scrollIntoView
+    localStorage.clear();
     state.quiz = { id: 'Quiz 1', key };
     state.sheets = [
       sheet('one.jpg', ['A', 'B', 'C']),
@@ -117,6 +119,18 @@ describe('review screen', () => {
     vi.stubGlobal('confirm', () => true);
     remove();
     expect(state.sheets.map((s) => s.label)).toEqual(['two.jpg', 'bad.jpg']);
+    vi.unstubAllGlobals();
+  });
+
+  test('the exam picker switches the current exam', async () => {
+    const { saveKey } = await import('../../store/mapping');
+    await saveKey('Quiz 2', ['A', 'B', 'C']);
+    vi.stubGlobal('confirm', () => true); // switching drops the scanned sheets; approve it
+    const el = mount();
+    const select = el.querySelector<HTMLSelectElement>('select[aria-label="Exam"]')!;
+    await vi.waitFor(() => expect([...select.options].some((o) => o.value === 'Quiz 2')).toBe(true));
+    select.value = 'Quiz 2'; select.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(state.quiz!.id).toBe('Quiz 2'));
     vi.unstubAllGlobals();
   });
 
