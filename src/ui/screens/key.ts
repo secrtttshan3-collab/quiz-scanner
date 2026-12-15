@@ -5,7 +5,7 @@ import { parseOrder } from '../../sets';
 import { deleteKey, listKeys, loadKey, saveKey, type SavedKey } from '../../store/mapping';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { clearQuiz, setQuiz, state } from '../state';
+import { clearQuiz, setQuiz, state, switchQuiz } from '../state';
 
 export const keyScreen: Screen = (el) => {
   const name = h('input', { name: 'quiz', value: state.quiz?.id ?? '', autocomplete: 'off', placeholder: 'e.g. Prelim Quiz 1' });
@@ -93,10 +93,11 @@ export const keyScreen: Screen = (el) => {
           {
             type: 'button',
             'aria-label': `Open ${id}`,
-            onclick: () => {
+            onclick: async () => {
+              if (!(await switchQuiz(id)) && state.quiz?.id !== id) return; // declined the discard confirm: change nothing
               name.value = id;
               fill(quiz);
-              status.textContent = 'Press Save key to use it.';
+              status.textContent = `Now using “${id}”.`;
             },
           },
           'Open',

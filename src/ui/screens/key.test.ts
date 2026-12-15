@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { loadKey, saveKey } from '../../store/mapping';
-import { state } from '../state';
+import { state, type SessionSheet } from '../state';
 import { keyScreen } from './key';
 
 const mount = () => {
@@ -112,12 +112,12 @@ describe('key screen: sets and the saved list', () => {
     await saveKey('Reuse', ['C', 'D'], [2, 1]);
     const { el } = mount();
     await row(el, 'Reuse', 'Open');
-    expect(el.querySelector<HTMLInputElement>('input[name="quiz"]')!.value).toBe('Reuse');
+    await vi.waitFor(() => expect(el.querySelector<HTMLInputElement>('input[name="quiz"]')!.value).toBe('Reuse'));
     expect(el.querySelector<HTMLInputElement>('input[name="count"]')!.value).toBe('2');
     expect([...el.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].map((r) => r.value)).toEqual(['C', 'D']);
     expect(el.querySelector<HTMLInputElement>('input[name="setb"]')!.checked).toBe(true);
     expect(el.querySelector<HTMLTextAreaElement>('textarea[name="order"]')!.value).toBe('2, 1');
-    expect(el.textContent).toContain('Press Save key to use it.');
+    expect(el.textContent).toContain('Now using “Reuse”.');
   });
 
   test('deletes only after a yes, and drops the quiz in use', async () => {
@@ -131,5 +131,26 @@ describe('key screen: sets and the saved list', () => {
     await row(el, 'Gone', 'Delete');
     await vi.waitFor(() => expect(state.quiz).toBeNull());
     expect(await loadKey('Gone')).toBeUndefined();
+  });
+
+  test('Open makes the exam current without pressing Save', async () => {
+    await saveKey('Quiz A', ['A', 'B']);
+    state.quiz = null;
+    const { el } = mount();
+    await vi.waitFor(() => expect([...el.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Open Quiz A')).toBe(true));
+    [...el.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Open Quiz A')!.click();
+    await vi.waitFor(() => expect(state.quiz?.id).toBe('Quiz A'));
+  });
+  test('Open keeps the current exam and its sheets when the discard is declined', async () => {
+    await saveKey('Quiz A', ['A', 'B']);
+    state.quiz = { id: 'Quiz B', key: ['C'] };
+    state.sheets = [{ label: 's', result: { error: 'x' }, resolved: new Set() } as SessionSheet];
+    const { el } = mount();
+    vi.stubGlobal('confirm', () => false);
+    await vi.waitFor(() => expect([...el.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Open Quiz A')).toBe(true));
+    [...el.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Open Quiz A')!.click();
+    await Promise.resolve();
+    expect(state.quiz!.id).toBe('Quiz B'); expect(state.sheets).toHaveLength(1);
+    vi.unstubAllGlobals();
   });
 });
