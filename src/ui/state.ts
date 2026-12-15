@@ -47,6 +47,17 @@ export function clearQuiz(): void {
   localStorage.removeItem(STORAGE);
 }
 
+/** Make a saved exam the current one. Returns true only when the current exam actually changed. */
+export async function switchQuiz(id: string): Promise<boolean> {
+  if (!id || id === state.quiz?.id) return false;
+  const saved = await loadKey(id);
+  if (!saved) return false;
+  if (state.sheets.length && !window.confirm(`This removes the ${state.sheets.length} scanned sheets of the previous quiz. Continue?`))
+    return false;
+  setQuiz({ id, ...saved });
+  return true;
+}
+
 export async function restoreQuiz(): Promise<void> {
   const id = localStorage.getItem(STORAGE);
   const saved = id ? await loadKey(id) : undefined;
