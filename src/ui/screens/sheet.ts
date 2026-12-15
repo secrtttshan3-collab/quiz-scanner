@@ -3,6 +3,7 @@ import { renderSheetSvg } from '../../sheet/generator';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { state } from '../state';
+import { examPicker } from '../workbook';
 
 export const sheetScreen: Screen = (el) => {
   const count = h('input', { type: 'number', min: 1, max: MAX_QUESTIONS, value: state.quiz?.key.length ?? MAX_QUESTIONS });
@@ -38,12 +39,19 @@ export const sheetScreen: Screen = (el) => {
   count.addEventListener('input', render);
   paper.addEventListener('input', render);
 
+  const onSwitch = () => {
+    title.value = state.quiz?.id ?? '';
+    count.value = String(state.quiz?.key.length ?? Number(count.value));
+    render();
+  };
+
   el.append(
     pageStyle,
     h(
       'div',
       { class: 'no-print panel' },
       h('h1', {}, 'Answer sheet'),
+      examPicker(onSwitch),
       h('label', {}, 'Exam title', title),
       h('label', {}, 'Number of items', count),
       h('label', {}, 'Paper', paper),

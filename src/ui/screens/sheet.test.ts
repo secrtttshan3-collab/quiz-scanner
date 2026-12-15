@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto';
 import { describe, expect, test, vi } from 'vitest';
 import { state } from '../state';
 import { sheetScreen } from './sheet';
@@ -20,7 +21,7 @@ describe('sheet screen', () => {
     window.print = spy;
     const { el, set, print } = mount();
     set('input[type=number]', '50');
-    set('select', 'short');
+    set('select:not([aria-label="Exam"])', 'short');
     set('input[name=title]', 'Prelim Exam');
     expect(el.querySelectorAll('.preview .title').length).toBe(4);
     expect(el.querySelectorAll('.preview circle[data-q]').length).toBe(800);
@@ -31,7 +32,7 @@ describe('sheet screen', () => {
 
   test('long bond changes the page size', () => {
     const { el, set } = mount();
-    set('select', 'long');
+    set('select:not([aria-label="Exam"])', 'long');
     expect(el.querySelector('style')!.textContent).toContain('216mm 330mm');
   });
 
@@ -50,5 +51,20 @@ describe('sheet screen', () => {
     set('input[type=number]', '60');
     expect(print.disabled).toBe(true);
     expect(el.querySelector('.preview')!.textContent).toContain('1 to 51');
+  });
+
+  test('shows the exam picker and reflects the current exam', () => {
+    state.quiz = { id: 'Prelim', key: Array(10).fill('A') };
+    const { el } = mount();
+    expect(el.querySelector('select[aria-label="Exam"]')).not.toBeNull();
+    expect(el.querySelector<HTMLInputElement>('input[name="title"]')!.value).toBe('Prelim');
+    state.quiz = null;
+  });
+
+  test('prints a manually typed count when no exam is open', () => {
+    state.quiz = null;
+    const { el, set } = mount();
+    set('input[type=number]', '5');
+    expect(el.querySelectorAll('.preview svg').length).toBe(1);
   });
 });
