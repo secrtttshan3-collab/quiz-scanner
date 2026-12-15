@@ -12,7 +12,7 @@ export type FormLayout = {
   bubbles: BubbleCell[];
 };
 
-export const MAX_QUESTIONS = 50;
+export const MAX_QUESTIONS = 51;
 export const MARK_MM = 6;
 export const EDGE_MARK_MM = 2.8;
 export const BUBBLE_R_MM = 1.8;
@@ -78,7 +78,8 @@ export function layout(cfg: SheetConfig): FormLayout {
 export const edgeMarks = (cfg: SheetConfig): Pt[] =>
   [[500, 0], [500, 1000], [0, 499], [1000, 496], [0, 748], [0, 788]].map(([u, v]) => at(cfg, u, v));
 
-/** Printed filled on one side, so the reader knows which set a sheet is. In the free slot after item 50. */
+/** Printed filled on one side, so the reader knows which set a sheet is. In the slot that item 51 would use,
+ *  so a two-set quiz tops out at 50 items; a single-set quiz uses all 51 and never prints these. */
 export function setBubbles(cfg: SheetConfig): { set: SetId; center: Pt; r: number }[] {
   const v = ROW_V + (ROWS - 1) * PITCH_V;
   return [

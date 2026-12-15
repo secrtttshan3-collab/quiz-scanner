@@ -57,7 +57,8 @@ describe('layout', () => {
       for (const b of layout(short).bubbles) expect(Math.hypot(s.center.x - b.center.x, s.center.y - b.center.y)).toBeGreaterThan(s.r + b.r);
   });
 
-  test('rejects more than 50 questions', () => {
-    expect(() => layout({ ...short, questions: 51 })).toThrow();
+  test('accepts 51 but rejects more', () => {
+    expect(() => layout({ ...short, questions: 51 })).not.toThrow();
+    expect(() => layout({ ...short, questions: 52 })).toThrow();
   });
 });

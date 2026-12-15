@@ -49,6 +49,6 @@ describe('sheet screen', () => {
     const { el, set, print } = mount();
     set('input[type=number]', '60');
     expect(print.disabled).toBe(true);
-    expect(el.querySelector('.preview')!.textContent).toContain('1 to 50');
+    expect(el.querySelector('.preview')!.textContent).toContain('1 to 51');
   });
 });
