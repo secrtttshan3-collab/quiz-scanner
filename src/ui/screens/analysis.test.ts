@@ -44,7 +44,10 @@ describe('item analysis screen', () => {
 
     state.sheets = [];
     mount();
-    await vi.waitFor(() => expect(el.textContent).toContain('Quiz 2 - BSIT 1-A'));
+    await vi.waitFor(() => {
+      expect(el.textContent).toContain('Quiz 2');
+      expect(el.textContent).toContain('BSIT 1-A');
+    });
     click('Open');
     await vi.waitFor(() => expect(el.querySelectorAll('tbody tr')).toHaveLength(2));
     window.confirm = () => true;

@@ -86,27 +86,38 @@ export const keyScreen: Screen = (el) => {
     const rows = (await listKeys()).map(({ id, ...quiz }) =>
       h(
         'li',
-        {},
-        `${id} (${quiz.key.length}${quiz.orderB ? ', A/B' : ''}${quiz.bonus ? ', bonus' : ''}) `,
+        { class: 'card' },
+        h('h3', { class: 'card-title' }, id),
+        h('p', { class: 'card-meta' }, `${quiz.key.length} item${quiz.key.length === 1 ? '' : 's'}`),
+        (quiz.orderB || quiz.bonus) &&
+          h(
+            'p',
+            { class: 'card-chips' },
+            quiz.orderB && h('span', { class: 'badge' }, 'Set A / B'),
+            quiz.bonus && h('span', { class: 'badge' }, 'Bonus'),
+          ),
         h(
-          'button',
-          {
-            type: 'button',
-            'aria-label': `Open ${id}`,
-            onclick: async () => {
-              if (!(await switchQuiz(id)) && state.quiz?.id !== id) return; // declined the discard confirm: change nothing
-              name.value = id;
-              fill(quiz);
-              status.textContent = `Now using “${id}”.`;
+          'div',
+          { class: 'card-actions' },
+          h(
+            'button',
+            {
+              type: 'button',
+              'aria-label': `Open ${id}`,
+              onclick: async () => {
+                if (!(await switchQuiz(id)) && state.quiz?.id !== id) return; // declined the discard confirm: change nothing
+                name.value = id;
+                fill(quiz);
+                status.textContent = `Now using “${id}”.`;
+              },
             },
-          },
-          'Open',
+            'Open',
+          ),
+          h('button', { type: 'button', 'aria-label': `Delete ${id}`, onclick: () => remove(id) }, 'Delete'),
         ),
-        ' ',
-        h('button', { type: 'button', 'aria-label': `Delete ${id}`, onclick: () => remove(id) }, 'Delete'),
       ),
     );
-    saved.replaceChildren(...(rows.length ? [h('h2', {}, 'Saved quizzes'), h('ul', {}, ...rows)] : []));
+    saved.replaceChildren(...(rows.length ? [h('h2', {}, 'Saved quizzes'), h('ul', { class: 'cards' }, ...rows)] : []));
   };
 
   const render = () => {
