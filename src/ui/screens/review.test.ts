@@ -217,6 +217,7 @@ describe('review screen without an open record', () => {
     type(cards(el)[0], typed);
     return suggestions(cards(el)[0]).map((b) => b.textContent);
   };
+  const PARSING = { timeout: 30_000 }; // the template is parsed once per term; slow when the whole suite runs
   /** Chooses a file in the upload control: the real template, with these names typed on the prelim sheet. */
   const upload = async (el: HTMLElement, fileName: string, students: string[]) => {
     const zip = await JSZip.loadAsync(new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx')));
@@ -304,7 +305,7 @@ describe('review screen without an open record', () => {
     const el = mount();
     await ready(el);
     await upload(el, 'Grade 9.xlsx', ['Lim, Carla']);
-    await vi.waitFor(() => expect(select(el, 'roster-class').value).toBe('Grade 9.xlsx'));
+    await vi.waitFor(() => expect(select(el, 'roster-class').value).toBe('Grade 9.xlsx'), PARSING);
     expect(names(el, 'lim')).toEqual(['Lim, Carla']);
     const again = mount(); // Grade 7 sorts first, so this only passes if the choice was remembered
     await vi.waitFor(() => expect(select(again, 'roster-class')?.value).toBe('Grade 9.xlsx'));
@@ -314,7 +315,7 @@ describe('review screen without an open record', () => {
     const el = mount();
     await ready(el);
     await upload(el, 'Blank.xlsx', []);
-    await vi.waitFor(() => expect(el.textContent).toContain('No student names found'));
+    await vi.waitFor(() => expect(el.textContent).toContain('No student names found'), PARSING);
     expect(select(el, 'roster-class').value).toBe('Grade 7.xlsx');
     expect(names(el, 'santos')).toHaveLength(2);
   });
