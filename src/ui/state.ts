@@ -16,6 +16,7 @@ export type SessionSheet = {
   thumb?: Gray; // shown when the sheet could not be detected
   student?: string;
   resolved: Set<number>; // flagged items the teacher has settled, by index
+  written?: boolean; // its score landed in the class record this session
 };
 export type Workbook = { handle: FileSystemFileHandle; name: string; term: Term; roster: { row: number; name: string }[] };
 
@@ -24,6 +25,7 @@ export const state = {
   sheets: [] as SessionSheet[],
   workbooks: [] as Workbook[],
   unsaved: false, // captured sheets not yet written to the class record
+  scored: new Set<string>(), // normalized names written to the record this session
 };
 
 /** Both paper sizes read in one frame: positions are relative to the corner marks. */
@@ -34,7 +36,10 @@ const STORAGE = scoped('omr-quiz');
 export function setQuiz(quiz: Quiz): void {
   const sameSheets =
     state.quiz?.id === quiz.id && state.quiz.key.length === quiz.key.length && String(state.quiz.orderB) === String(quiz.orderB);
-  if (!sameSheets) state.sheets = []; // scans of another quiz must never be written under this one
+  if (!sameSheets) {
+    state.sheets = []; // scans of another quiz must never be written under this one
+    state.scored = new Set();
+  }
   state.quiz = quiz;
   localStorage.setItem(STORAGE, quiz.id);
   for (const { result } of state.sheets) if (!('error' in result)) result.grade = score(result.answers, quiz.key, quiz.bonus);
@@ -44,6 +49,7 @@ export function clearQuiz(): void {
   state.quiz = null;
   state.sheets = [];
   state.unsaved = false;
+  state.scored = new Set();
   localStorage.removeItem(STORAGE);
 }
 

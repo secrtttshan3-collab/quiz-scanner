@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { saveKey } from '../store/mapping';
-import { state, switchQuiz, type SessionSheet } from './state';
+import { clearQuiz, setQuiz, state, switchQuiz, type SessionSheet } from './state';
+import type { Mark } from '../scoring';
 
 const aSheet = () => ({ label: 's', result: { error: 'not_detected' }, resolved: new Set<number>() } as SessionSheet);
 beforeEach(() => { state.quiz = null; state.sheets = []; localStorage.clear(); });
@@ -28,4 +29,28 @@ test('cancel keeps the exam and its sheets; confirm switches and clears them', a
   expect(await switchQuiz('B')).toBe(true);
   expect(state.quiz!.id).toBe('B'); expect(state.sheets).toHaveLength(0);
   vi.unstubAllGlobals();
+});
+
+const scoredKey: Mark[] = ['A', 'B', 'C'];
+
+describe('session scored memory', () => {
+  beforeEach(() => { localStorage.clear(); clearQuiz(); });
+
+  test('scored starts empty', () => {
+    expect(state.scored).toBeInstanceOf(Set);
+    expect(state.scored.size).toBe(0);
+  });
+
+  test('switching to a different quiz clears scored', () => {
+    setQuiz({ id: 'Quiz 1', key: scoredKey });
+    state.scored.add('santos maria');
+    setQuiz({ id: 'Quiz 2', key: scoredKey });
+    expect(state.scored.size).toBe(0);
+  });
+
+  test('clearQuiz clears scored', () => {
+    state.scored.add('santos maria');
+    clearQuiz();
+    expect(state.scored.size).toBe(0);
+  });
 });
