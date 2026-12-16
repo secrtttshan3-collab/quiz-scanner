@@ -206,6 +206,8 @@ export const writeScreen: Screen = (el) => {
         ),
         button,
         downloadBtn,
+        state.sheets.some((s) => s.written) &&
+          h('button', { type: 'button', onclick: () => { state.sheets = state.sheets.filter((s) => !s.written); redraw(); } }, 'Done with this batch'),
       ].filter((n): n is HTMLElement => !!n),
     );
   };

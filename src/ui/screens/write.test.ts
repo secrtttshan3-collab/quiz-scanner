@@ -208,6 +208,25 @@ describe('write screen across several records', () => {
     expect(state.scored.has(normalizeName('Reyes, Jose'))).toBe(false);
   });
 
+  test('Done with this batch clears written sheets and keeps the rest', async () => {
+    const a = await makeRecord('a.xlsx', ['Santos, Maria']);
+    window.showSaveFilePicker = async () => fakeFile('bk.xlsx', new Uint8Array()) as unknown as FileSystemFileHandle;
+    state.quiz = { id: 'Quiz 1', key };
+    state.scored = new Set();
+    state.sheets = [sheet('one.jpg', 'Santos, Maria', ['A', 'B', 'C']), sheet('two.jpg', 'Reyes, Jose', ['A', 'B', 'C'])];
+    state.workbooks = [a.wb];
+    state.unsaved = true;
+
+    const done = () => [...el().querySelectorAll('button')].find((b) => b.textContent === 'Done with this batch');
+    await mount();
+    expect(done()).toBeUndefined();                       // nothing written yet
+    button()!.click();
+    await vi.waitFor(() => expect(el().textContent).toContain('Wrote 1 score to a.xlsx'), { timeout: 20_000 });
+    await vi.waitFor(() => expect(done()).toBeTruthy());
+    done()!.click();
+    expect(state.sheets.map((s) => s.label)).toEqual(['two.jpg']); // only the unwritten sheet remains
+  });
+
   test('with no record open the write button stays disabled', async () => {
     state.quiz = { id: 'Quiz 1', key };
     state.sheets = [sheet('one.jpg', 'Santos, Maria', ['A', 'B', 'C'])];
