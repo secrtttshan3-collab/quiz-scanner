@@ -226,7 +226,7 @@ describe('review screen without an open record', () => {
     });
     zip.file('xl/worksheets/sheet2.xml', xml);
     const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const file = new File([await zip.generateAsync({ type: 'uint8array' })], fileName);
+    const file = new File([new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' }))], fileName);
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change'));
   };

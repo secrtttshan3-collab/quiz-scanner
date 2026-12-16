@@ -12,7 +12,7 @@ async function namedTemplate() {
   for (const [ref, name] of [['B8', 'Dela Cruz, Juan'], ['B9', 'Santos, Maria']])
     xml = xml.replace(new RegExp(`<c r="${ref}"([^>]*?)/>`), (_m, attrs) => `<c r="${ref}"${attrs} t="inlineStr"><is><t>${name}</t></is></c>`);
   zip.file('xl/worksheets/sheet2.xml', xml);
-  return zip.generateAsync({ type: 'uint8array' });
+  return zip.generateAsync({ type: 'arraybuffer' });
 }
 
 test('importRoster saves the names of each named term and reports the class', async () => {
