@@ -33,6 +33,19 @@ export function backupStatus(): { last: string | null; stale: boolean } {
 export const saveRoster = async (r: Roster) => void (await put('rosters', JSON.stringify([r.classId, r.term]), r));
 export const allRosters = () => getAll<Roster>('rosters');
 
+/** Saves the names of every term sheet that has any; `found` counts those terms. */
+export async function importRoster(file: File): Promise<{ classId: string; found: number }> {
+  const buf = await file.arrayBuffer();
+  let found = 0;
+  for (const term of TERMS) {
+    const names = await readRoster(buf, term).then((r) => r.map((s) => s.name)).catch(() => []);
+    if (!names.length) continue;
+    await saveRoster({ classId: file.name, term, names });
+    found++;
+  }
+  return { classId: file.name, found };
+}
+
 /** Asks the browser not to clear the data on its own when space runs low or the app is unused. */
 export const keepStorage = async () => void (await globalThis.navigator?.storage?.persist?.());
 

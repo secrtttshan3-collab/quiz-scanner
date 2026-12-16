@@ -1,6 +1,33 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
+import JSZip from 'jszip';
 import { describe, expect, test, vi } from 'vitest';
-import { allBonuses, allMeetings, deleteMeeting, keepStorage, renameStudents, saveBonuses, saveMeeting, type BonusEntry } from './records';
+import { allBonuses, allMeetings, allRosters, deleteMeeting, importRoster, keepStorage, renameStudents, saveBonuses, saveMeeting, type BonusEntry } from './records';
+
+// The real template (test/fixtures, git-ignored): blank as shipped, or with two names typed on the prelim sheet.
+const blankTemplate = () => new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx'));
+async function namedTemplate() {
+  const zip = await JSZip.loadAsync(blankTemplate());
+  let xml = await zip.file('xl/worksheets/sheet2.xml')!.async('string');
+  for (const [ref, name] of [['B8', 'Dela Cruz, Juan'], ['B9', 'Santos, Maria']])
+    xml = xml.replace(new RegExp(`<c r="${ref}"([^>]*?)/>`), (_m, attrs) => `<c r="${ref}"${attrs} t="inlineStr"><is><t>${name}</t></is></c>`);
+  zip.file('xl/worksheets/sheet2.xml', xml);
+  return zip.generateAsync({ type: 'uint8array' });
+}
+
+test('importRoster saves the names of each named term and reports the class', async () => {
+  const { classId, found } = await importRoster(new File([await namedTemplate()], 'Grade 7.xlsx'));
+  expect(classId).toBe('Grade 7.xlsx');
+  expect(found).toBeGreaterThan(0);
+  const saved = (await allRosters()).filter((r) => r.classId === 'Grade 7.xlsx');
+  expect(saved.find((r) => r.term === 'prelim')!.names).toEqual(['Dela Cruz, Juan', 'Santos, Maria']);
+});
+
+test('importRoster reports found 0 and saves nothing when no term has names', async () => {
+  const { found } = await importRoster(new File([blankTemplate()], 'Empty.xlsx'));
+  expect(found).toBe(0);
+  expect((await allRosters()).some((r) => r.classId === 'Empty.xlsx')).toBe(false);
+});
 
 describe('records', () => {
   test('asks the browser to keep the data', async () => {
