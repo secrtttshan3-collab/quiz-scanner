@@ -1,7 +1,7 @@
 // Attendance, class lists and used bonus points. Kept on this device only.
 import type { Meeting, Roster } from '../attendance';
 import type { Change } from '../excel/classList';
-import { normalizeName, type TargetCol, type Term } from '../excel/classRecord';
+import { TERMS, normalizeName, readRoster, type TargetCol, type Term } from '../excel/classRecord';
 import type { Plan } from '../schedule';
 import type { Mark } from '../scoring';
 import { del, getAll, put } from './db';

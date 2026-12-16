@@ -1,7 +1,7 @@
 // Roll call. Works on a phone or a laptop; every tap is saved at once.
 import { localDate, pointsEarned, type Status } from '../../attendance';
-import { TERMS, normalizeName, readRoster, type Term } from '../../excel/classRecord';
-import { allMeetings, allRosters, deleteMeeting, saveMeeting, saveRoster } from '../../store/records';
+import { TERMS, normalizeName, type Term } from '../../excel/classRecord';
+import { allMeetings, allRosters, deleteMeeting, importRoster, saveMeeting } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { transferPanel } from '../transfer';
@@ -30,16 +30,9 @@ export const attendanceScreen: Screen = (el) => {
   };
 
   const addClass = async (file: File) => {
-    const buf = await file.arrayBuffer();
-    let found = 0;
-    for (const term of TERMS) {
-      const names = await readRoster(buf, term).then((r) => r.map((s) => s.name)).catch(() => []);
-      if (!names.length) continue;
-      await saveRoster({ classId: file.name, term, names });
-      found++;
-    }
-    if (found) chosen.classId = file.name;
-    message = found ? `Class list of ${file.name} is ready.` : `No student names found in column B of ${file.name}.`;
+    const { classId, found } = await importRoster(file);
+    if (found) chosen.classId = classId;
+    message = found ? `Class list of ${classId} is ready.` : `No student names found in column B of ${classId}.`;
   };
 
   const transfer = transferPanel(
