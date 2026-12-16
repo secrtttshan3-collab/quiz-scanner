@@ -128,6 +128,7 @@ export const writeScreen: Screen = (el) => {
       const wrote: string[] = [];
       const failed: string[] = [];
       const missedAll: string[] = [];
+      const scoredNames: string[] = []; // names whose score actually landed this write
       let note = '';
       // Separate files cannot share a transaction, so each is written on its own and a failure leaves the rest.
       for (const { wb, items } of infos) {
@@ -145,9 +146,14 @@ export const writeScreen: Screen = (el) => {
           const n = items.length - missed.length;
           wrote.push(`Wrote ${n} score${n === 1 ? '' : 's'} to ${wb.name} (${wb.term}, column ${col}).`);
           missedAll.push(...missed);
+          scoredNames.push(...items.filter((i) => !missed.includes(i.name)).map((i) => i.name));
         } catch (e) {
           failed.push(`${wb.name}: ${writeError(e)}`);
         }
+      }
+      for (const name of scoredNames) {
+        state.scored.add(normalizeName(name));
+        for (const s of state.sheets) if (s.student === name) s.written = true;
       }
       state.unsaved = plan.unassigned.length + unmatched.length + collisions.length + missedAll.length + failed.length > 0;
       message = [

@@ -189,6 +189,25 @@ describe('write screen across several records', () => {
     expect(await cellOf(b.handle.content, 'C8')).toBeNull();
   });
 
+  test('marks written sheets and remembers their names, skipping the unmatched', async () => {
+    const a = await makeRecord('a.xlsx', ['Santos, Maria']);
+    window.showSaveFilePicker = async () => fakeFile('bk.xlsx', new Uint8Array()) as unknown as FileSystemFileHandle;
+    state.quiz = { id: 'Quiz 1', key };
+    state.scored = new Set();
+    state.sheets = [sheet('one.jpg', 'Santos, Maria', ['A', 'B', 'C']), sheet('two.jpg', 'Reyes, Jose', ['A', 'B', 'C'])];
+    state.workbooks = [a.wb];
+    state.unsaved = true;
+
+    await mount();
+    button()!.click();
+    await vi.waitFor(() => expect(el().textContent).toContain('Wrote 1 score to a.xlsx'), { timeout: 20_000 });
+
+    expect(state.sheets[0].written).toBe(true);           // matched + written
+    expect(state.sheets[1].written).not.toBe(true);       // Reyes is on no roster
+    expect(state.scored.has(normalizeName('Santos, Maria'))).toBe(true);
+    expect(state.scored.has(normalizeName('Reyes, Jose'))).toBe(false);
+  });
+
   test('with no record open the write button stays disabled', async () => {
     state.quiz = { id: 'Quiz 1', key };
     state.sheets = [sheet('one.jpg', 'Santos, Maria', ['A', 'B', 'C'])];
