@@ -5,6 +5,7 @@ import type { Mark } from '../../scoring';
 import { score } from '../../scoring';
 import { layout } from '../../geometry';
 import { chooseSet, readConfig, state, type SessionSheet } from '../state';
+import { normalizeName } from '../../excel/classRecord';
 import { reviewScreen } from './review';
 
 const key: Mark[] = ['A', 'B', 'C'];
@@ -35,6 +36,7 @@ describe('review screen', () => {
     HTMLCanvasElement.prototype.getContext = () => null; // jsdom cannot draw
     HTMLElement.prototype.scrollIntoView = () => {}; // jsdom has no scrollIntoView
     localStorage.clear();
+    state.scored = new Set();
     state.quiz = { id: 'Quiz 1', key };
     state.sheets = [
       sheet('one.jpg', ['A', 'B', 'C']),
@@ -101,6 +103,18 @@ describe('review screen', () => {
   test('warns when two sheets are given to the same student', () => {
     state.sheets[0].student = state.sheets[1].student = 'Santos, Maria';
     expect(cards(mount())[0].textContent).toContain('another sheet');
+  });
+
+  test('warns when the assigned student was already scored this session', () => {
+    state.scored = new Set([normalizeName('Santos, Maria')]);
+    state.sheets[0].student = 'Santos, Maria';
+    expect(cards(mount())[0].textContent).toContain('Already scored this session');
+  });
+
+  test('does not warn when the student was not scored', () => {
+    state.scored = new Set();
+    state.sheets[0].student = 'Santos, Maria';
+    expect(cards(mount())[0].textContent).not.toContain('Already scored this session');
   });
 
   test('removes a sheet so it can be retaken', () => {

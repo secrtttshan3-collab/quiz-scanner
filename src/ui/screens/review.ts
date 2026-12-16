@@ -161,6 +161,7 @@ export const reviewScreen: Screen = (el) => {
       );
     const blanks = open.filter((i) => result.answers[i] === 'blank');
     const twice = sheet.student && state.sheets.some((s) => s !== sheet && s.student === sheet.student);
+    const alreadyScored = sheet.student && state.scored.has(normalizeName(sheet.student));
 
     return h(
       'article',
@@ -173,6 +174,7 @@ export const reviewScreen: Screen = (el) => {
       crop(result.image, 10 * sx, (name.from.y - 5) * sy, (L.widthMm - 20) * sx, 6.5 * sy, 440, 'Handwritten name'),
       assign(sheet),
       twice && h('p', { class: 'warn' }, 'This student is also on another sheet.'),
+      alreadyScored && h('p', { class: 'warn' }, 'Already scored this session — writing again overwrites the first score.'),
       ...flags,
       blanks.length > 1 &&
         h(
