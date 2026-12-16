@@ -1,8 +1,11 @@
-import { normalizeName } from '../../excel/classRecord';
+import type { Roster } from '../../attendance';
+import { TERMS, normalizeName, type Term } from '../../excel/classRecord';
 import { layout } from '../../geometry';
 import type { Gray } from '../../omr/read';
 import type { Mark } from '../../scoring';
 import { printedAt } from '../../sets';
+import { scoped } from '../../store/profile';
+import { allRosters, importRoster } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { chooseSet, needsSet, openFlags, readConfig, resolveItem, state, type SessionSheet } from '../state';
@@ -38,6 +41,53 @@ function crop(img: Gray, x: number, y: number, w: number, ht: number, shown: num
 const whole = (img: Gray, shown: number, alt: string) => crop(img, 0, 0, img.w, img.h, shown, alt);
 
 export const reviewScreen: Screen = (el) => {
+  // Saved class lists give the names while no class record is open.
+  let saved: Roster[] = [];
+  let [classId, term]: [string, Term] = JSON.parse(localStorage.getItem(scoped('grade-roster')) ?? '["","prelim"]');
+  let message = '';
+
+  const savedNames = (id: string, t: Term) => saved.find((r) => r.classId === id && r.term === t)?.names ?? [];
+  const firstTerm = (id: string) => TERMS.find((t) => savedNames(id, t).length) ?? 'prelim';
+
+  const choose = (id: string, t: Term) => {
+    [classId, term, message] = [id, t, ''];
+    localStorage.setItem(scoped('grade-roster'), JSON.stringify([id, t]));
+    redraw();
+  };
+
+  const upload = async (file: File) => {
+    try {
+      const added = await importRoster(file);
+      if (added.found) {
+        saved = await allRosters();
+        choose(added.classId, firstTerm(added.classId));
+        return;
+      }
+      message = `No student names found in column B of ${added.classId}.`;
+    } catch (e) {
+      message = `Not saved: ${(e as Error).message}`;
+    }
+    redraw();
+  };
+
+  const rosterPicker = () => {
+    const file = h('input', { type: 'file', accept: '.xlsx', name: 'class-list' });
+    file.addEventListener('change', () => file.files?.[0] && upload(file.files[0]));
+    const classes = [...new Set(saved.map((r) => r.classId))];
+    const classSelect = h('select', { name: 'roster-class' }, ...classes.map((c) => h('option', { value: c, selected: c === classId }, c)));
+    classSelect.addEventListener('change', () => choose(classSelect.value, term));
+    const termSelect = h('select', { name: 'roster-term' }, ...TERMS.map((t) => h('option', { value: t, selected: t === term }, t)));
+    termSelect.addEventListener('change', () => choose(classId, termSelect.value as Term));
+    return h(
+      'div',
+      {},
+      h('p', {}, h('label', {}, 'Add or refresh a class list', file)),
+      message && h('p', { class: 'warn', role: 'alert' }, message),
+      classes.length > 0 && h('div', {}, h('label', {}, 'Class', classSelect), h('label', {}, 'Term', termSelect)),
+      classes.length > 0 && !savedNames(classId, term).length && h('p', { class: 'warn' }, `No names on the “${term}” sheet of this class.`),
+    );
+  };
+
   const redraw = () => {
     el.replaceChildren(h('h1', {}, 'Review'));
     const quiz = state.quiz;
@@ -49,6 +99,7 @@ export const reviewScreen: Screen = (el) => {
       h('p', {}, `Quiz: ${quiz.id}. ${state.sheets.length} sheets.`),
       examPicker(redraw),
       workbookPicker(redraw),
+      ...(state.workbooks.length ? [] : [rosterPicker()]),
       ...state.sheets.map((s, i) => card(s, i, quiz.key.length)),
       h('p', {}, h('a', { href: '#/write' }, 'Continue to Class record')),
     );
@@ -213,13 +264,14 @@ export const reviewScreen: Screen = (el) => {
     if (sheet.student)
       return h('p', {}, `Student: ${sheet.student} `, h('button', { type: 'button', onclick: () => set(undefined) }, 'Change name'));
 
-    const names = state.workbooks.flatMap((w) => w.roster.map((r) => r.name));
+    // An open record wins even when its term sheet is blank: never suggest another class's names over it.
+    const names = state.workbooks.length ? state.workbooks.flatMap((w) => w.roster.map((r) => r.name)) : savedNames(classId, term);
     const list = h('div', { class: 'suggestions' });
     const input = h('input', {
       type: 'search',
       autocomplete: 'off',
       'data-sheet': String(state.sheets.indexOf(sheet)),
-      placeholder: names.length ? 'Type a name' : 'Open the class record first',
+      placeholder: names.length ? 'Type a name' : 'Open or upload a class record first',
       disabled: !names.length,
     });
     input.addEventListener('input', () => {
@@ -237,4 +289,18 @@ export const reviewScreen: Screen = (el) => {
   };
 
   redraw();
+  allRosters()
+    .then((rosters) => {
+      saved = rosters;
+      // A remembered class or term that is gone falls back to the first list that has names.
+      if (!saved.some((r) => r.classId === classId && r.term === term)) {
+        classId = saved.find((r) => r.names.length)?.classId ?? '';
+        term = firstTerm(classId);
+      }
+      if (!state.workbooks.length) redraw(); // with a record open nothing on screen changes
+    })
+    .catch((e) => {
+      message = `Saved class lists cannot be opened: ${(e as Error).message}`;
+      redraw();
+    });
 };

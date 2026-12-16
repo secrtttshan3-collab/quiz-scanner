@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
+import { File } from 'node:buffer'; // jsdom's File cannot be read
+import { readFileSync } from 'node:fs';
+import JSZip from 'jszip';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { del } from '../../store/db';
+import { scoped } from '../../store/profile';
+import { allRosters, saveRoster } from '../../store/records';
 import type { Mark } from '../../scoring';
 import { score } from '../../scoring';
 import { layout } from '../../geometry';
@@ -191,5 +197,125 @@ describe('review screen with two sets', () => {
     const { result, resolved } = state.sheets[0];
     expect('answers' in result && result.answers).toEqual(['C', 'A', 'B']);
     expect(resolved).toEqual(new Set([2]));
+  });
+});
+
+describe('review screen without an open record', () => {
+  const saved = () => ({ classId: 'Grade 7.xlsx', term: 'prelim' as const, names: ['Santos, Maria', 'Santos, Mario'] });
+  const forget = async () => {
+    for (const r of await allRosters()) await del('rosters', JSON.stringify([r.classId, r.term]));
+  };
+  const box = (el: HTMLElement) => cards(el)[0].querySelector<HTMLInputElement>('input[type="search"]')!;
+  const ready = (el: HTMLElement) => vi.waitFor(() => expect(box(el).disabled).toBe(false));
+  const select = (el: HTMLElement, name: string) => el.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!;
+  const pick = (el: HTMLElement, name: string, value: string) => {
+    const s = select(el, name);
+    s.value = value;
+    s.dispatchEvent(new Event('change'));
+  };
+  const names = (el: HTMLElement, typed: string) => {
+    type(cards(el)[0], typed);
+    return suggestions(cards(el)[0]).map((b) => b.textContent);
+  };
+  /** Chooses a file in the upload control: the real template, with these names typed on the prelim sheet. */
+  const upload = async (el: HTMLElement, fileName: string, students: string[]) => {
+    const zip = await JSZip.loadAsync(new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx')));
+    let xml = await zip.file('xl/worksheets/sheet2.xml')!.async('string');
+    students.forEach((name, i) => {
+      xml = xml.replace(new RegExp(`<c r="B${8 + i}"([^>]*?)/>`), (_m, attrs) => `<c r="B${8 + i}"${attrs} t="inlineStr"><is><t>${name}</t></is></c>`);
+    });
+    zip.file('xl/worksheets/sheet2.xml', xml);
+    const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File([await zip.generateAsync({ type: 'uint8array' })], fileName);
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
+  };
+
+  beforeEach(async () => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+    HTMLElement.prototype.scrollIntoView = () => {};
+    localStorage.clear();
+    await forget();
+    await saveRoster(saved());
+    state.scored = new Set();
+    state.quiz = { id: 'Quiz 1', key };
+    state.sheets = [sheet('one.jpg', ['A', 'B', 'C'])];
+    state.workbooks = [];
+  });
+
+  test('suggests names from a saved roster when no record is open', async () => {
+    const el = mount();
+    await ready(el);
+    expect(names(el, 'santos')).toEqual(['Santos, Maria', 'Santos, Mario']);
+  });
+
+  test('an open record takes precedence over saved rosters', async () => {
+    state.workbooks = [{ handle: {} as FileSystemFileHandle, name: 'record.xlsx', term: 'prelim', roster: [{ row: 8, name: 'Cruz, Ana' }] }];
+    const el = mount();
+    await new Promise((done) => setTimeout(done, 50)); // let the saved rosters load
+    expect(names(el, 'a')).toEqual(['Cruz, Ana']);
+    expect(el.querySelector('select[name="roster-class"]')).toBeNull();
+  });
+
+  test('an open record with a blank term sheet does not borrow saved names', async () => {
+    state.workbooks = [{ handle: {} as FileSystemFileHandle, name: 'record.xlsx', term: 'final', roster: [] }];
+    state.sheets = [sheet('one.jpg', ['A', 'ambiguous', 'C'])];
+    const el = mount();
+    await new Promise((done) => setTimeout(done, 50)); // let the saved rosters load
+    el.querySelector<HTMLButtonElement>('.flag button')!.click(); // any tap redraws the screen
+    type(cards(el)[0], 'santos');
+    expect(box(el).disabled).toBe(true);
+    expect(suggestions(cards(el)[0])).toEqual([]);
+  });
+
+  test('the name box is disabled with guidance when nothing is uploaded and no record is open', async () => {
+    await forget();
+    const el = mount();
+    expect(box(el).disabled).toBe(true);
+    expect(box(el).placeholder).toContain('upload');
+  });
+
+  test('the class and term dropdowns pick which saved roster feeds names', async () => {
+    await saveRoster({ classId: 'Grade 8.xlsx', term: 'midterm', names: ['Reyes, Ben'] });
+    const el = mount();
+    await ready(el);
+    pick(el, 'roster-class', 'Grade 8.xlsx');
+    pick(el, 'roster-term', 'midterm');
+    expect(names(el, 'reyes')).toEqual(['Reyes, Ben']);
+  });
+
+  test('a term with no names disables the box and says why', async () => {
+    const el = mount();
+    await ready(el);
+    pick(el, 'roster-term', 'final');
+    expect(select(el, 'roster-term').value).toBe('final');
+    expect(box(el).disabled).toBe(true);
+    expect(el.textContent).toContain('No names on the “final” sheet');
+  });
+
+  test('a remembered selection that is gone falls back to a saved roster', async () => {
+    localStorage.setItem(scoped('grade-roster'), JSON.stringify(['Gone.xlsx', 'final']));
+    const el = mount();
+    await ready(el);
+    expect(names(el, 'santos')).toHaveLength(2);
+  });
+
+  test('an uploaded roster is selected, and still selected next time', async () => {
+    const el = mount();
+    await ready(el);
+    await upload(el, 'Grade 9.xlsx', ['Lim, Carla']);
+    await vi.waitFor(() => expect(select(el, 'roster-class').value).toBe('Grade 9.xlsx'));
+    expect(names(el, 'lim')).toEqual(['Lim, Carla']);
+    const again = mount(); // Grade 7 sorts first, so this only passes if the choice was remembered
+    await vi.waitFor(() => expect(select(again, 'roster-class')?.value).toBe('Grade 9.xlsx'));
+  });
+
+  test('a file with no names is reported and leaves the selection alone', async () => {
+    const el = mount();
+    await ready(el);
+    await upload(el, 'Blank.xlsx', []);
+    await vi.waitFor(() => expect(el.textContent).toContain('No student names found'));
+    expect(select(el, 'roster-class').value).toBe('Grade 7.xlsx');
+    expect(names(el, 'santos')).toHaveLength(2);
   });
 });
