@@ -66,3 +66,21 @@ test('waits for the set of every sheet', async () => {
   await vi.waitFor(() => expect(el.textContent).toContain('need a set chosen'));
   expect(el.querySelector('table')).toBeNull();
 });
+
+test('the section starts as the current record’s name, unless these scans were saved under another', async () => {
+  state.quiz = { id: 'Quiz 4', key };
+  state.sheets = [sheet(['A', 'B'], 1)];
+  state.workbooks = [{ handle: {} as FileSystemFileHandle, name: 'BSIT 1-A.xlsx', term: 'prelim', roster: [] }];
+  const value = () => el.querySelector<HTMLInputElement>('input[name="section"]')?.value;
+  mount();
+  await vi.waitFor(() => expect(value()).toBe('BSIT 1-A'));
+
+  const input = el.querySelector<HTMLInputElement>('input[name="section"]')!;
+  input.value = 'Morning group';
+  input.dispatchEvent(new Event('input'));
+  click('Save results');
+  await vi.waitFor(() => expect(el.textContent).toContain('Saved.'));
+  mount();
+  await vi.waitFor(() => expect(value()).toBe('Morning group'));
+  state.workbooks = [];
+});

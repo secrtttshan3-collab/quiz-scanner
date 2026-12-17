@@ -2,8 +2,9 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import JSZip from 'jszip';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { allMeetings, deleteMeeting, saveMeeting, saveRoster } from '../../store/records';
+import { mountApp } from '../app';
 import { state } from '../state';
 import { fakeFile } from '../testFiles';
 import { attendanceScreen } from './attendance';
@@ -31,6 +32,8 @@ const tap = (n: string, t: string) => [...row(n).querySelectorAll('button')].fin
 const click = (t: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === t)!.click();
 
 describe('attendance screen', () => {
+  beforeEach(() => void (state.workbooks = []));
+
   test('saves every tap, counts the unmarked, and a deleted meeting takes its points with it', async () => {
     await saveRoster({ classId: 'a.xlsx', term: 'prelim', names: ['Cruz, Ana', 'Reyes, Ben'] });
     attendanceScreen(el);
@@ -126,6 +129,54 @@ describe('attendance screen', () => {
   test('a class record with no names says so', async () => {
     const screen = await openOnComputer(await record('empty.xlsx', ''));
     await vi.waitFor(() => expect(screen.textContent).toContain('No student names found in column B of empty.xlsx.'), { timeout: 20_000 });
+    delete (window as Partial<Window>).showOpenFilePicker;
+  });
+
+  const open = (name: string, roster: { row: number; name: string }[]) => {
+    state.term = 'midterm';
+    state.workbooks = [{ handle: {} as FileSystemFileHandle, name, term: 'midterm', roster }];
+    window.showOpenFilePicker = async () => [];
+    const screen = document.createElement('section');
+    attendanceScreen(screen);
+    return screen;
+  };
+
+  test("with a record open it lists that record's students for the bar's term", async () => {
+    const screen = open('BSIT 1-A.xlsx', [{ row: 8, name: 'Cruz, Ana' }]);
+    await vi.waitFor(() => expect(screen.querySelector('[data-student="Cruz, Ana"]')).not.toBeNull());
+    expect(screen.querySelector('select[name="class"], select[name="term"], input[name="class-list"]')).toBeNull();
+    expect(screen.querySelector('input[name="date"]')).not.toBeNull();
+    expect(screen.textContent).not.toContain('Open class records');
+    screen.querySelector<HTMLButtonElement>('[aria-label="Present: Cruz, Ana"]')!.click();
+    await vi.waitFor(async () =>
+      expect(await allMeetings()).toContainEqual(expect.objectContaining({ classId: 'BSIT 1-A.xlsx', term: 'midterm', marks: { 'cruz, ana': 'P' } })),
+    );
+    delete (window as Partial<Window>).showOpenFilePicker;
+  });
+
+  test('a record with no names on the term never shows another class', async () => {
+    await saveRoster({ classId: 'other.xlsx', term: 'midterm', names: ['Reyes, Ben'] });
+    const screen = open('blank.xlsx', []);
+    await vi.waitFor(() => expect(screen.textContent).toContain('No names on the “midterm” sheet of this class.'));
+    expect(screen.querySelector('li[data-student]')).toBeNull();
+    delete (window as Partial<Window>).showOpenFilePicker;
+  });
+
+  test('the ready message survives the remount that opening causes', async () => {
+    state.term = 'prelim';
+    const file = await record('app.xlsx', 'Lim, Jo');
+    window.showOpenFilePicker = async () => [file] as unknown as FileSystemFileHandle[];
+    const root = document.createElement('div');
+    document.body.append(root);
+    location.hash = '#/attendance';
+    await new Promise((done) => setTimeout(done, 20));
+    mountApp(root);
+    const screen = () => root.querySelector('[data-screen]')!;
+    const button = () => [...screen().querySelectorAll('button')].find((b) => b.textContent === 'Open class records');
+    await vi.waitFor(() => expect(button()).toBeDefined());
+    button()!.click();
+    await vi.waitFor(() => expect(screen().textContent).toContain('Class list of app.xlsx is ready.'), { timeout: 20_000 });
+    root.remove();
     delete (window as Partial<Window>).showOpenFilePicker;
   });
 

@@ -4,13 +4,14 @@ import { localDate } from '../../attendance';
 import { allAnalyses, deleteAnalysis, saveAnalysis, type Analysis } from '../../store/records';
 import type { Screen } from '../app';
 import { download, h } from '../dom';
-import { needsSet, openFlags, state } from '../state';
+import { currentRecord, needsSet, openFlags, state } from '../state';
 
 const HEADINGS = ['Item', 'Key', 'Correct', 'A', 'B', 'C', 'D', 'E', 'blank', 'Discrim.', ''];
 
 export const analysisScreen: Screen = (el) => {
   let opened: Analysis | undefined; // a saved one, chosen from the list
-  let section = '';
+  let section = currentRecord()?.name.replace(/\.xlsx$/i, '') ?? '';
+  let typed = false; // until the teacher types, the name these scans were saved under wins
   let hardest = false;
   let message = '';
   let left = false;
@@ -79,11 +80,11 @@ export const analysisScreen: Screen = (el) => {
 
     const now = (): Analysis => ({ title: quiz.id, section: section.trim(), date: localDate(), key: quiz.key, answers: read });
     const same = (a: Analysis) => a.title === quiz.id && JSON.stringify([a.key, a.answers]) === JSON.stringify([quiz.key, read]);
-    const kept = saved.find((a) => same(a) && a.section === section.trim()) ?? (section ? undefined : saved.find(same));
-    if (kept && !section) section = kept.section;
+    const kept = saved.find((a) => same(a) && a.section === section.trim()) ?? (typed ? undefined : saved.find(same));
+    if (kept && !typed) section = kept.section;
 
     const input = h('input', { name: 'section', value: section, maxLength: 60, placeholder: 'e.g. BSIT 1-A' });
-    input.addEventListener('input', () => (section = input.value));
+    input.addEventListener('input', () => ((section = input.value), (typed = true)));
     const save = async () => {
       const a = now();
       if (!a.section) {
