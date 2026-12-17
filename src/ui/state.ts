@@ -7,6 +7,7 @@ import type { Gray } from '../omr/read';
 import { score, type AnswerKey, type Mark } from '../scoring';
 import { scoped } from '../store/profile';
 import { printedAt, toA, type SetId } from '../sets';
+import { rememberedFiles } from '../store/files';
 import { loadKey } from '../store/mapping';
 
 export type Quiz = { id: string; key: AnswerKey; orderB?: number[]; bonus?: number[] };
@@ -18,7 +19,13 @@ export type SessionSheet = {
   resolved: Set<number>; // flagged items the teacher has settled, by index
   written?: boolean; // its score landed in the class record this session
 };
-export type Workbook = { handle: FileSystemFileHandle; name: string; term: Term; roster: { row: number; name: string }[] };
+export type Workbook = {
+  handle: FileSystemFileHandle;
+  name: string;
+  term: Term;
+  roster: { row: number; name: string }[];
+  restored?: boolean; // remembered from last time; not readable until the teacher reconnects
+};
 
 export const state = {
   quiz: null as Quiz | null,
@@ -68,6 +75,21 @@ export async function restoreQuiz(): Promise<void> {
   const id = localStorage.getItem(STORAGE);
   const saved = id ? await loadKey(id) : undefined;
   if (id && saved) state.quiz = { id, ...saved };
+}
+
+/** Lists the class records opened before. They are read only after Reconnect, which the browser ties to a click. */
+export async function restoreWorkbooks(): Promise<void> {
+  for (const handle of await rememberedFiles())
+    if (!state.workbooks.some((w) => w.name === handle.name))
+      state.workbooks.push({ handle, name: handle.name, term: 'prelim', roster: [], restored: true });
+}
+
+export const connectedRecords = () => state.workbooks.filter((w) => !w.restored);
+
+/** Which record a single-record screen acts on: the named one, else the first, skipping unconnected ones. */
+export function recordIndex(name: string | undefined): number {
+  const named = state.workbooks.findIndex((w) => w.name === name && !w.restored);
+  return named >= 0 ? named : Math.max(0, state.workbooks.findIndex((w) => !w.restored));
 }
 
 export function resolveItem(sheet: SessionSheet, index: number, mark: Mark): void {

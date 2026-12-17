@@ -5,7 +5,7 @@ import { saveWorkbookWithBackup } from '../../excel/fileAccess';
 import { allRosters, renameStudents, saveRoster } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { state } from '../state';
+import { state, recordIndex } from '../state';
 import { recordChooser, workbookPicker } from '../workbook';
 
 export const classListScreen: Screen = (el) => {
@@ -15,14 +15,11 @@ export const classListScreen: Screen = (el) => {
   let message = '';
   let left = false;
   let activeName: string | undefined; // the record being edited, tracked by name so a picker Remove of another record keeps it
-  const activeIndex = () => {
-    const i = state.workbooks.findIndex((w) => w.name === activeName);
-    return i < 0 ? 0 : i;
-  };
+  const activeIndex = () => recordIndex(activeName);
 
   const load = async () => {
     const wb = state.workbooks[activeIndex()];
-    if (wb && wb.handle !== handle) {
+    if (wb && !wb.restored && wb.handle !== handle) {
       handle = wb.handle;
       list = undefined;
       pending.clear();
@@ -81,7 +78,8 @@ export const classListScreen: Screen = (el) => {
       workbookPicker(() => ((message = ''), void load())),
       recordChooser((i) => ((activeName = state.workbooks[i]?.name), (message = ''), void load()), activeIndex()),
     ].filter((n): n is HTMLElement => !!n);
-    if (!state.workbooks[activeIndex()] || !list) return el.replaceChildren(...top);
+    const active = state.workbooks[activeIndex()];
+    if (!active || active.restored || !list) return el.replaceChildren(...top);
 
     const { rows, problems } = list;
     const nameAt = (r: ClassRow) => pending.get(r.row)?.to ?? r.name;

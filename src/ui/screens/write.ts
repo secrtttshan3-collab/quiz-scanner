@@ -5,7 +5,7 @@ import { getMapping, saveMapping } from '../../store/mapping';
 import { allBonuses, saveBonuses } from '../../store/records';
 import type { Screen } from '../app';
 import { download, h } from '../dom';
-import { state, writePlan, type Workbook } from '../state';
+import { state, writePlan, type Workbook, connectedRecords } from '../state';
 import { workbookPicker } from '../workbook';
 
 const block = (col: TargetCol) => (col === 'S' ? 'major exam' : col >= 'L' ? 'performance task' : 'class standing');
@@ -41,18 +41,19 @@ export const writeScreen: Screen = (el) => {
       el.replaceChildren(heading, h('p', {}, 'Nothing to write yet. ', h('a', { href: '#/capture' }, 'Go to Scan')));
       return;
     }
-    if (!state.workbooks.length) {
+    const books = connectedRecords();
+    if (!books.length) {
       el.replaceChildren(heading, workbookPicker(redraw));
       return;
     }
 
-    const col: TargetCol = column ?? (await getMapping(state.workbooks[0].name, quiz.id))?.col ?? 'C';
+    const col: TargetCol = column ?? (await getMapping(books[0].name, quiz.id))?.col ?? 'C';
     const max = quiz.key.length;
     const plan = writePlan(state.sheets);
 
     // Each name belongs to the one open record that holds it exactly once; none means off every roster, several a collision.
     const holders = (name: string) =>
-      state.workbooks.filter((wb) => wb.roster.filter((r) => normalizeName(r.name) === normalizeName(name)).length === 1);
+      books.filter((wb) => wb.roster.filter((r) => normalizeName(r.name) === normalizeName(name)).length === 1);
     const byRecord = new Map<Workbook, WriteItem[]>();
     const unmatched: string[] = [];
     const collisions: string[] = [];
@@ -68,7 +69,7 @@ export const writeScreen: Screen = (el) => {
     const downloadBtn = h('button', { type: 'button' }, 'Download results (Excel)');
     downloadBtn.addEventListener('click', async () => {
       try {
-        const bytes = await buildResultsFile(resultsFromState(state.workbooks, byRecord, max));
+        const bytes = await buildResultsFile(resultsFromState(books, byRecord, max));
         download(resultsFileName(quiz.id), bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       } catch (e) {
         message = `Could not build the results file: ${(e as Error).message}`;

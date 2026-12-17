@@ -8,7 +8,7 @@ import { scoped } from '../../store/profile';
 import { allRosters, importRoster } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { chooseSet, needsSet, openFlags, readConfig, resolveItem, state, type SessionSheet } from '../state';
+import { chooseSet, needsSet, openFlags, readConfig, resolveItem, state, type SessionSheet, connectedRecords } from '../state';
 import { examPicker, workbookPicker } from '../workbook';
 
 const SUGGESTIONS = 8;
@@ -99,7 +99,7 @@ export const reviewScreen: Screen = (el) => {
       h('p', {}, `Quiz: ${quiz.id}. ${state.sheets.length} sheets.`),
       examPicker(redraw),
       workbookPicker(redraw),
-      ...(state.workbooks.length ? [] : [rosterPicker()]),
+      ...(connectedRecords().length ? [] : [rosterPicker()]),
       ...state.sheets.map((s, i) => card(s, i, quiz.key.length)),
       h('p', {}, h('a', { href: '#/write' }, 'Continue to Class record')),
     );
@@ -265,7 +265,8 @@ export const reviewScreen: Screen = (el) => {
       return h('p', {}, `Student: ${sheet.student} `, h('button', { type: 'button', onclick: () => set(undefined) }, 'Change name'));
 
     // An open record wins even when its term sheet is blank: never suggest another class's names over it.
-    const names = state.workbooks.length ? state.workbooks.flatMap((w) => w.roster.map((r) => r.name)) : savedNames(classId, term);
+    const books = connectedRecords();
+    const names = books.length ? books.flatMap((w) => w.roster.map((r) => r.name)) : savedNames(classId, term);
     const list = h('div', { class: 'suggestions' });
     const input = h('input', {
       type: 'search',
@@ -297,7 +298,7 @@ export const reviewScreen: Screen = (el) => {
         classId = saved.find((r) => r.names.length)?.classId ?? '';
         term = firstTerm(classId);
       }
-      if (!state.workbooks.length) redraw(); // with a record open nothing on screen changes
+      if (!connectedRecords().length) redraw(); // with a record open nothing on screen changes
     })
     .catch((e) => {
       message = `Saved class lists cannot be opened: ${(e as Error).message}`;

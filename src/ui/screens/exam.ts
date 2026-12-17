@@ -5,7 +5,7 @@ import { saveWorkbookWithBackup } from '../../excel/fileAccess';
 import { getMapping, saveMapping } from '../../store/mapping';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { state } from '../state';
+import { state, recordIndex } from '../state';
 import { recordChooser, workbookPicker } from '../workbook';
 import { returnBonus } from './write';
 
@@ -20,10 +20,7 @@ export const examScreen: Screen = (el) => {
   let pass = 0;
   let left = false;
   let activeName: string | undefined; // the record this screen acts on, tracked by name so a picker Remove of another record keeps it
-  const activeIndex = () => {
-    const i = state.workbooks.findIndex((w) => w.name === activeName);
-    return i < 0 ? 0 : i;
-  };
+  const activeIndex = () => recordIndex(activeName);
 
   const reset = () => {
     chosen = new Map();
@@ -57,7 +54,7 @@ export const examScreen: Screen = (el) => {
       h('label', {}, 'Exam spreadsheet', picker),
     ];
     const wb = state.workbooks[activeIndex()];
-    if (!data || !wb) {
+    if (!data || !wb || wb.restored) {
       el.replaceChildren(...top, workbookPicker(redraw));
       return;
     }

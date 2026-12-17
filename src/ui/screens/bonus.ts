@@ -6,7 +6,7 @@ import { saveWorkbookWithBackup, writeError } from '../../excel/fileAccess';
 import { allBonuses, allMeetings, backupStatus, saveBonuses } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { state } from '../state';
+import { state, recordIndex } from '../state';
 import { recordChooser, workbookPicker } from '../workbook';
 
 const REASONS: Record<Exclude<BonusRow['status'], 'ok'>, string> = {
@@ -26,16 +26,13 @@ export const bonusScreen: Screen = (el) => {
   let pass = 0;
   let left = false;
   let activeName: string | undefined; // the record this screen acts on, tracked by name so a picker Remove of another record keeps it
-  const activeIndex = () => {
-    const i = state.workbooks.findIndex((w) => w.name === activeName);
-    return i < 0 ? 0 : i;
-  };
+  const activeIndex = () => recordIndex(activeName);
 
   const redraw = async () => {
     const current = ++pass;
     const heading = h('h1', {}, 'Attendance bonus');
     const wb = state.workbooks[activeIndex()];
-    if (!wb) {
+    if (!wb || wb.restored) {
       el.replaceChildren(heading, workbookPicker(redraw));
       return;
     }
