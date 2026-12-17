@@ -68,11 +68,12 @@ export const examScreen: Screen = (el) => {
     if (!sections.includes(section)) section = sections[0] ?? '';
     const attempts = ofExam.filter((a) => a.section === section).sort((a, b) => a.name.localeCompare(b.name));
 
+    const term = wb.term; // the bar changes wb.term before this screen remounts; write what was shown
     let col: TargetCol;
     let info: { max: number | null; entries: string[] };
     try {
       col = column ?? (await getMapping(wb.name, `exam:${examId}`))?.col ?? 'C';
-      info = await columnInfo(await (await wb.handle.getFile()).arrayBuffer(), wb.term, col);
+      info = await columnInfo(await (await wb.handle.getFile()).arrayBuffer(), term, col);
     } catch (e) {
       el.replaceChildren(...top, h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`));
       return;
@@ -136,7 +137,6 @@ export const examScreen: Screen = (el) => {
     overwrite.addEventListener('change', () => (button.disabled = blocked || !overwrite.checked));
     button.addEventListener('click', async () => {
       button.disabled = true;
-      const term = wb.term;
       let missed: string[] = [];
       let note = '';
       try {

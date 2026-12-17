@@ -66,6 +66,7 @@ test('previews online scores, leaves doubtful ones unticked, writes the rest wit
   ticks()[0].click();
   await vi.waitFor(() => expect(button().disabled).toBe(false), { timeout: 20_000 });
 
+  state.workbooks[0].term = 'midterm'; // the bar is switching terms: the screen still shows prelim figures
   button().click();
   await vi.waitFor(() => expect(el.textContent).toContain('Wrote 2 scores'), { timeout: 20_000 });
   const wb = new ExcelJS.Workbook();
