@@ -1,8 +1,28 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
+import JSZip from 'jszip';
 import { describe, expect, test, vi } from 'vitest';
 import { allMeetings, deleteMeeting, saveMeeting, saveRoster } from '../../store/records';
+import { state } from '../state';
+import { fakeFile } from '../testFiles';
 import { attendanceScreen } from './attendance';
+
+// fakeFile handles hold functions, which IndexedDB cannot store.
+vi.mock('../../store/files', () => ({ rememberFiles: async () => {}, forgetFile: async () => {}, rememberedFiles: async () => [] }));
+
+/** A template copy, with one student in the prelim sheet (B8) unless the name is empty. */
+const record = async (name: string, student: string) => {
+  const zip = await JSZip.loadAsync(new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx')));
+  if (student) {
+    const xml = (await zip.file('xl/worksheets/sheet2.xml')!.async('string')).replace(
+      /<c r="B8"([^>]*?)\/>/,
+      `<c r="B8"$1 t="inlineStr"><is><t>${student}</t></is></c>`,
+    );
+    zip.file('xl/worksheets/sheet2.xml', xml);
+  }
+  return fakeFile(name, await zip.generateAsync({ type: 'uint8array' }));
+};
 
 const el = document.createElement('section');
 document.body.append(el);
@@ -82,5 +102,38 @@ describe('attendance screen', () => {
     open(new File(['junk'], 'x.txt'));
     await vi.waitFor(() => expect(el.textContent).toContain('not an attendance file'));
     expect(await allMeetings()).toEqual(before);
+  });
+
+  const openOnComputer = async (file: unknown) => {
+    state.workbooks = [];
+    window.showOpenFilePicker = async () => [file] as FileSystemFileHandle[];
+    const screen = document.createElement('section');
+    attendanceScreen(screen);
+    await vi.waitFor(() => expect(screen.textContent).toContain('Open class records'));
+    expect(screen.querySelector('input[name="class-list"]')).toBeNull();
+    [...screen.querySelectorAll('button')].find((b) => b.textContent === 'Open class records')!.click();
+    return screen;
+  };
+
+  test('on a computer, opening a class record in attendance also puts it on the class record list', async () => {
+    const screen = await openOnComputer(await record('c.xlsx', 'Lim, Jo'));
+    await vi.waitFor(() => expect(screen.querySelector('li[data-student="Lim, Jo"]')).not.toBeNull(), { timeout: 20_000 });
+    expect(screen.textContent).toContain('Class list of c.xlsx is ready.');
+    expect(state.workbooks.map((w) => w.name)).toEqual(['c.xlsx']);
+    delete (window as Partial<Window>).showOpenFilePicker;
+  });
+
+  test('a class record with no names says so', async () => {
+    const screen = await openOnComputer(await record('empty.xlsx', ''));
+    await vi.waitFor(() => expect(screen.textContent).toContain('No student names found in column B of empty.xlsx.'), { timeout: 20_000 });
+    delete (window as Partial<Window>).showOpenFilePicker;
+  });
+
+  test('without the file API, attendance keeps the plain upload', async () => {
+    delete (window as Partial<Window>).showOpenFilePicker;
+    const screen = document.createElement('section');
+    attendanceScreen(screen);
+    await vi.waitFor(() => expect(screen.querySelector('input[name="class-list"]')).not.toBeNull());
+    expect(screen.textContent).not.toContain('Open class records');
   });
 });

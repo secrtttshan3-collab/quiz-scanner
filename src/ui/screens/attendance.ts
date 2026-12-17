@@ -1,10 +1,12 @@
 // Roll call. Works on a phone or a laptop; every tap is saved at once.
 import { localDate, pointsEarned, type Status } from '../../attendance';
 import { TERMS, normalizeName, type Term } from '../../excel/classRecord';
+import { canWriteFiles } from '../../excel/fileAccess';
 import { allMeetings, allRosters, deleteMeeting, importRoster, saveMeeting } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { transferPanel } from '../transfer';
+import { openRecords } from '../workbook';
 
 const STATUSES: [Status, string][] = [['P', 'Present'], ['L', 'Late'], ['A', 'Absent']];
 
@@ -33,6 +35,26 @@ export const attendanceScreen: Screen = (el) => {
     const { classId, found } = await importRoster(file);
     if (found) chosen.classId = classId;
     message = found ? `Class list of ${classId} is ready.` : `No student names found in column B of ${classId}.`;
+  };
+
+  /** On a computer the file goes on the shared class record list, so it is picked only once. */
+  const openClasses = async () => {
+    let opened: string[];
+    try {
+      opened = await openRecords();
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+      throw e;
+    }
+    if (!opened.length) return;
+    const named = new Set((await allRosters()).map((r) => r.classId));
+    const ready = opened.filter((n) => named.has(n));
+    if (ready.length) chosen.classId = ready[0];
+    message = !ready.length
+      ? `No student names found in column B of ${opened.join(', ')}.`
+      : ready.length === 1
+        ? `Class list of ${ready[0]} is ready.`
+        : `${ready.length} class lists are ready.`;
   };
 
   const transfer = transferPanel(
@@ -107,7 +129,9 @@ export const attendanceScreen: Screen = (el) => {
         h('h1', {}, 'Attendance'),
         h('p', { role: 'status' }, message),
         error && h('p', { class: 'warn', role: 'alert' }, error),
-        h('p', {}, h('label', {}, 'Add or refresh a class list', file)),
+        canWriteFiles()
+          ? h('p', {}, 'Add or refresh a class list ', h('button', { type: 'button', onclick: () => run(openClasses) }, 'Open class records'))
+          : h('p', {}, h('label', {}, 'Add or refresh a class list', file)),
         classes.length > 0 &&
           h('div', {}, h('label', {}, 'Class', classSelect), h('label', {}, 'Term', termSelect), h('label', {}, 'Date', dateInput)),
         !classes.length && h('p', {}, 'Start by choosing your class record file. Only the names in column B are read.'),
