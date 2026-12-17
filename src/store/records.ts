@@ -34,7 +34,7 @@ export const saveRoster = async (r: Roster) => void (await put('rosters', JSON.s
 export const allRosters = () => getAll<Roster>('rosters');
 
 /** Saves the names of every term sheet that has any; `found` counts those terms. */
-export async function importRoster(file: File): Promise<{ classId: string; found: number }> {
+export async function importRoster(file: Pick<File, 'name' | 'arrayBuffer'>): Promise<{ classId: string; found: number }> {
   const buf = await file.arrayBuffer();
   let found = 0;
   for (const term of TERMS) {

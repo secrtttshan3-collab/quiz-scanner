@@ -4,7 +4,7 @@ export function fakeFile(name: string, bytes: Uint8Array) {
     name,
     content: bytes,
     queryPermission: async () => 'granted',
-    getFile: async () => ({ size: file.content.length, arrayBuffer: async () => file.content.slice().buffer }),
+    getFile: async () => ({ name: file.name, size: file.content.length, arrayBuffer: async () => file.content.slice().buffer }),
     createWritable: async () => {
       let pending = new Uint8Array();
       return {
