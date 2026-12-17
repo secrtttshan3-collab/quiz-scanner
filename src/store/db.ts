@@ -1,14 +1,14 @@
 // Thin IndexedDB wrapper: key-value stores, nothing leaves the device.
 import { dbName } from './profile';
 
-const STORES = ['keys', 'mappings', 'rosters', 'meetings', 'bonuses', 'analyses', 'plans', 'files'] as const;
+const STORES = ['keys', 'mappings', 'rosters', 'meetings', 'bonuses', 'analyses', 'plans', 'files', 'opened'] as const;
 type Store = (typeof STORES)[number];
 
 let db: Promise<IDBDatabase> | undefined;
 
 function open(): Promise<IDBDatabase> {
   db ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(dbName(), 4);
+    const req = indexedDB.open(dbName(), 5);
     req.onupgradeneeded = () => {
       for (const name of STORES) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
     };
