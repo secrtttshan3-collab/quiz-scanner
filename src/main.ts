@@ -13,8 +13,9 @@ registerSW({ immediate: true });
 keepStorage().catch(() => {});
 // Storage can be unavailable (private windows); the app must still open.
 await restoreQuiz().catch(() => {});
-await restoreRecords().catch(() => {});
 mountApp(document.getElementById('app')!);
+// Not awaited: a remembered file can be slow to read, or never answer. Listeners hear when it is done.
+restoreRecords().catch(() => {});
 
 window.addEventListener("beforeunload", (e) => {
   if (state.unsaved && state.sheets.length) e.preventDefault(); // scans are only in memory

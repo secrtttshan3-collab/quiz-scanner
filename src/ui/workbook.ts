@@ -14,16 +14,21 @@ const rosterErrors = new Map<string, string>();
 
 /** Reads every open record's roster for the term, keeping a record whose read fails (empty roster) and noting why. */
 async function loadRosters(): Promise<void> {
-  rosterErrors.clear();
   for (const wb of state.workbooks) {
-    wb.term = state.term;
+    const term = state.term;
+    wb.term = term;
+    rosterErrors.delete(wb.name);
     if (wb.restored) continue; // reading would fail until the browser is asked again
+    let roster: Workbook['roster'] = [];
+    let why = '';
     try {
-      wb.roster = await readRoster(await (await wb.handle.getFile()).arrayBuffer(), state.term);
+      roster = await readRoster(await (await wb.handle.getFile()).arrayBuffer(), term);
     } catch (e) {
-      wb.roster = [];
-      rosterErrors.set(wb.name, (e as Error).message);
+      why = (e as Error).message;
     }
+    if (term !== state.term) continue; // the term changed while reading; that change reads it again
+    wb.roster = roster;
+    if (why) rosterErrors.set(wb.name, why);
   }
 }
 
@@ -38,6 +43,7 @@ const saveNames = async (handle: FileSystemFileHandle) => {
 
 const listeners = new Set<(currentChanged: boolean) => void>();
 let notice = '';
+let actions = 0; // lets the start-up restore see that the teacher has acted meanwhile
 
 /** Calls fn after every change; currentChanged says the current record or the term is now another one. */
 export function onRecordsChange(fn: (currentChanged: boolean) => void): () => void {
@@ -64,6 +70,7 @@ const currentKey = () => `${currentRecord()?.name ?? ''}|${state.term}`;
 async function change(action: () => unknown): Promise<void> {
   const before = currentKey();
   notice = '';
+  actions++;
   try {
     await action(); // nothing is awaited before this: permission prompts need the click that led here
   } catch (e) {
@@ -85,13 +92,15 @@ export async function openRecords(): Promise<string[]> {
     for (const { handle } of await openWorkbooks()) {
       const i = state.workbooks.findIndex((w) => w.name === handle.name);
       // Names are the record ids for attendance and bonuses, so two files may not share one.
-      if (i >= 0 && !(await handle.isSameEntry(state.workbooks[i].handle))) {
+      const same = i < 0 || (await handle.isSameEntry(state.workbooks[i].handle));
+      if (!same) {
         notice = `${handle.name} is already open from another folder. Rename one of the files first.`;
         continue;
       }
       const wb: Workbook = { handle, name: handle.name, term: state.term, roster: [] };
-      if (i < 0) state.workbooks.push(wb);
-      else state.workbooks[i] = wb;
+      const at = state.workbooks.findIndex((w) => w.name === handle.name); // the list may have changed during the await
+      if (at < 0) state.workbooks.push(wb);
+      else state.workbooks[at] = wb;
       opened.push(handle);
     }
     if (!opened.length) return;
@@ -125,16 +134,24 @@ export const setTerm = (term: Term) =>
 /** Lists the records opened before, once at start. Unless the browser kept every permission, they wait for Reconnect. */
 export async function restoreRecords(): Promise<void> {
   // Not through change(): a failed recall must not overwrite what is stored.
+  const start = actions;
   const last = await recall();
-  if (last) ({ current: state.current, term: state.term } = last);
-  const handles = (await rememberedFiles()).filter((h) => !state.workbooks.some((w) => w.name === h.name));
-  const answers = await Promise.all(handles.map(async (h) => h.queryPermission({ mode: 'readwrite' })).map((p) => p.catch(() => 'prompt')));
+  if (last && actions === start) ({ current: state.current, term: state.term } = last);
+  const found = await rememberedFiles();
+  const answers = await Promise.all(found.map(async (h) => h.queryPermission({ mode: 'readwrite' })).map((p) => p.catch(() => 'prompt')));
+  // Filtered only now: the teacher may have opened one of them while the browser was answering.
+  const handles = found.filter((h) => !state.workbooks.some((w) => w.name === h.name));
+  const before = currentKey();
   const granted = answers.every((a) => a === 'granted');
   for (const handle of handles)
     state.workbooks.push({ handle, name: handle.name, term: state.term, roster: [], ...(granted ? {} : { restored: true }) });
-  if (!granted) return;
-  for (const handle of handles) await saveNames(handle);
-  await loadRosters();
+  if (granted) {
+    for (const handle of handles) await saveNames(handle);
+    await loadRosters();
+  }
+  // If the teacher has acted, their action already told the screens; a second remount would drop what they typed.
+  const changed = actions === start && currentKey() !== before;
+  listeners.forEach((fn) => fn(changed));
 }
 
 async function askAgain(): Promise<void> {

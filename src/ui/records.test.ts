@@ -155,9 +155,11 @@ test('restoreRecords with permission kept opens them at once', async () => {
 
 test('restoreRecords without permission for all waits for Reconnect', async () => {
   remembered(await a(), 'granted');
-  remembered(await b(), 'prompt');
+  const second = remembered(await b(), 'prompt');
+  const read = vi.spyOn(second, 'getFile');
   kept = { current: 'b.xlsx', term: 'midterm' };
   await restoreRecords();
+  expect(read).not.toHaveBeenCalled();
   expect(state.workbooks.map((w) => w.restored)).toEqual([true, true]);
   expect(currentRecord()).toBeUndefined();
   expect(state.term).toBe('midterm');
@@ -203,4 +205,82 @@ test('actions still work when remembering fails', async () => {
   await add(await a());
   expect(names()).toEqual(['a.xlsx']);
   expect(changed).toHaveBeenLastCalledWith(true);
+});
+
+/** Makes a file's reads wait until release() is called; reads before the `from`th go straight through. */
+const slow = (file: File, from = 1) => {
+  let release = () => {};
+  const gate = new Promise<void>((done) => (release = done));
+  const read = file.getFile;
+  let calls = 0;
+  file.getFile = async () => {
+    if (++calls >= from) await gate;
+    return read();
+  };
+  return { release, read, calls: () => calls };
+};
+
+test('restoreRecords tells listeners once the rosters are loaded', async () => {
+  const { release } = slow(remembered(await a(), 'granted'));
+  const done = restoreRecords();
+  await vi.waitFor(() => expect(names()).toEqual(['a.xlsx']));
+  expect(changed).not.toHaveBeenCalled();
+  release();
+  await done;
+  expect(changed).toHaveBeenCalledExactlyOnceWith(true);
+  expect(state.workbooks[0].roster.length).toBeGreaterThan(0);
+});
+
+test('a remove and an add while the restored rosters load both stick', async () => {
+  const { release } = slow(remembered(await a(), 'granted'));
+  remembered(await b(), 'granted');
+  const done = restoreRecords();
+  await vi.waitFor(() => expect(names()).toEqual(['a.xlsx', 'b.xlsx']));
+  await removeRecord('b.xlsx');
+  const added = add(await recordFile('c.xlsx', 'Lim, Jo'));
+  await vi.waitFor(() => expect(names()).toEqual(['a.xlsx', 'c.xlsx']));
+  release();
+  await Promise.all([done, added]);
+  expect(names()).toEqual(['a.xlsx', 'c.xlsx']);
+  expect(state.workbooks.every((w) => w.roster.length)).toBe(true);
+  expect(changed).toHaveBeenLastCalledWith(false); // the teacher is already working: no second remount
+});
+
+test('a file added while permissions are checked is not listed twice', async () => {
+  const file = remembered(await a(), 'granted');
+  let release = () => {};
+  const asked = vi.fn(() => new Promise<string>((done) => (release = () => done('granted'))));
+  file.queryPermission = asked;
+  const done = restoreRecords();
+  await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+  await add(file);
+  release();
+  await done;
+  expect(names()).toEqual(['a.xlsx']);
+});
+
+test('a slow read for the old term does not overwrite the new one', async () => {
+  const file = remembered(await a(), 'granted');
+  const { release, read, calls } = slow(file, 2); // the first read saves the names, the second is the prelim roster
+  const done = restoreRecords();
+  await vi.waitFor(() => expect(calls()).toBe(2));
+  const gated = file.getFile;
+  file.getFile = read; // later reads are quick
+  await setTerm('midterm');
+  file.getFile = gated;
+  release();
+  await done;
+  expect(state.workbooks[0].term).toBe('midterm');
+  expect(state.workbooks[0].roster).toEqual([]);
+});
+
+test('a record removed while a re-picked file is compared does not cost another one', async () => {
+  const first = await a();
+  await add(first, await b());
+  first.isSameEntry = async () => {
+    await removeRecord('a.xlsx');
+    return true;
+  };
+  await add(first);
+  expect(names()).toEqual(['b.xlsx', 'a.xlsx']);
 });
