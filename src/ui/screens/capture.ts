@@ -10,6 +10,22 @@ import { MAX_PAGES, pagesOf } from './pdfPages';
 const MAX_FILES = 20;
 const MAX_SIDE = 2000;
 
+/** `last` is the previous frame's read; `gone` counts frames without a sheet since the capture. */
+export type Auto = { armed: boolean; last: string | null; gone: number };
+export const AUTO_START: Auto = { armed: true, last: null, gone: 0 };
+export const AUTO_DISARMED: Auto = { armed: false, last: null, gone: 0 };
+export const GONE_TICKS = 2;
+
+/** `seen` is a key of the answers read on this frame, null when no sheet was found. */
+export function autoStep(s: Auto, seen: string | null): { next: Auto; capture: boolean } {
+  if (s.armed) {
+    if (seen !== null && seen === s.last) return { next: AUTO_DISARMED, capture: true };
+    return { next: { ...s, last: seen }, capture: false };
+  }
+  const gone = seen === null ? s.gone + 1 : 0;
+  return { next: gone >= GONE_TICKS ? AUTO_START : { ...s, gone }, capture: false };
+}
+
 function pixels(source: CanvasImageSource, width: number, height: number, border = 0): ImageData {
   const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
   const w = Math.round(width * scale), ht = Math.round(height * scale);
