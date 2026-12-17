@@ -102,6 +102,11 @@ describe('gradeImage', () => {
     expect(answersOf(photo, cfg).answers).toEqual(expected);
   });
 
+  test('reads a sheet held up in a small landscape camera frame', () => {
+    const photo = shoot(form, 1000, 562, [[340, 40], [660, 40], [660, 520], [340, 520]]);
+    expect(answersOf(photo).answers).toEqual(expected);
+  });
+
   test('returns not_detected for a blank image', () => {
     const blank = { width: 600, height: 800, data: new Uint8ClampedArray(600 * 800 * 4).fill(255) };
     expect(gradeImage(blank, cfg, key)).toEqual({ error: 'not_detected' });

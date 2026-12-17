@@ -9,6 +9,8 @@ import { MAX_PAGES, pagesOf } from './pdfPages';
 
 const MAX_FILES = 20;
 const MAX_SIDE = 2000;
+const AUTO_SIDE = 1000; // long side of the frame read each tick
+const TICK_MS = 300;
 
 /** `last` is the previous frame's read; `gone` counts frames without a sheet since the capture. */
 export type Auto = { armed: boolean; last: string | null; gone: number };
@@ -26,8 +28,8 @@ export function autoStep(s: Auto, seen: string | null): { next: Auto; capture: b
   return { next: gone >= GONE_TICKS ? AUTO_START : { ...s, gone }, capture: false };
 }
 
-function pixels(source: CanvasImageSource, width: number, height: number, border = 0): ImageData {
-  const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
+function pixels(source: CanvasImageSource, width: number, height: number, border = 0, maxSide = MAX_SIDE): ImageData {
+  const scale = Math.min(1, maxSide / Math.max(width, height));
   const w = Math.round(width * scale), ht = Math.round(height * scale);
   const pad = Math.round(Math.max(w, ht) * border);
   const canvas = h('canvas', { width: w + 2 * pad, height: ht + 2 * pad });
@@ -109,17 +111,53 @@ export const captureScreen: Screen = (el) => {
     }
   });
 
-  const video = h('video', { playsinline: true, muted: true, hidden: true });
-  const shoot = h('button', { type: 'button', class: 'primary', hidden: true }, 'Capture now');
+  const video = h('video', { playsinline: true, muted: true });
+  const overlay = h('p', { class: 'camera-status', 'aria-live': 'polite' });
+  const view = h('div', { class: 'camera', hidden: true }, video, overlay);
+  const shoot = h('button', { type: 'button', class: 'primary', hidden: true, disabled: true }, 'Loading reader…');
   const camera = h('button', { type: 'button' }, 'Use camera');
   let count = 0;
+  let auto = AUTO_START;
+  let lastText = '';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Grade a full-size frame, unless `small` reads and the full one does not (motion blur). */
+  const capture = (small?: { img: ImageData; result: GradeResult }) => {
+    let img = pixels(video, video.videoWidth, video.videoHeight);
+    let result = grade(img, quiz, true);
+    if (small && 'error' in result) ({ img, result } = small);
+    lastText = addSheet(`Camera sheet ${++count}`, img, result);
+    report(lastText);
+    status.textContent = overlay.textContent = lastText;
+    navigator.vibrate?.(200);
+    view.classList.add('flash');
+    setTimeout(() => view.classList.remove('flash'), 400);
+  };
+
+  const tick = () => {
+    if (left || state.quiz !== quiz) return;
+    try {
+      if (video.videoWidth) {
+        const img = pixels(video, video.videoWidth, video.videoHeight, 0, AUTO_SIDE);
+        const result = grade(img, quiz, true);
+        const seen = 'error' in result ? null : `${result.answers.join()}|${result.set ?? ''}`;
+        view.classList.toggle('found', seen !== null);
+        overlay.textContent = seen === null ? 'Looking for the sheet…' : auto.armed ? 'Hold still…' : lastText;
+        const step = autoStep(auto, seen);
+        auto = step.next;
+        if (step.capture) capture({ img, result });
+      }
+    } catch (e) {
+      status.textContent = `The camera could not read: ${(e as Error).message}`;
+    }
+    // chained, not setInterval: a slow phone never piles reads up
+    timer = setTimeout(tick, TICK_MS);
+  };
 
   shoot.addEventListener('click', () => {
     if (!video.videoWidth) return;
-    const img = pixels(video, video.videoWidth, video.videoHeight);
-    const text = addSheet(`Camera sheet ${++count}`, img, grade(img, quiz, true));
-    report(text);
-    status.textContent = text;
+    auto = AUTO_DISARMED;
+    capture();
   });
 
   camera.addEventListener('click', async () => {
@@ -132,15 +170,28 @@ export const captureScreen: Screen = (el) => {
       if (left) return opened.getTracks().forEach((t) => t.stop());
       stream = opened;
       video.srcObject = stream;
-      video.hidden = false;
+      view.hidden = shoot.hidden = false;
       await video.play();
-      await loadOpenCv();
-      shoot.hidden = false;
-      status.textContent = 'Hold the sheet flat, all four corner squares in view, then tap Capture now.';
     } catch (e) {
       camera.disabled = false;
       status.textContent = `Camera unavailable: ${(e as Error).message}`;
+      return;
     }
+    try {
+      status.textContent = 'Loading the reader…';
+      await loadOpenCv();
+    } catch (e) {
+      stream.getTracks().forEach((t) => t.stop());
+      view.hidden = shoot.hidden = true;
+      camera.disabled = false;
+      status.textContent = `The reader could not start: ${(e as Error).message}`;
+      return;
+    }
+    if (left) return;
+    shoot.disabled = false;
+    shoot.textContent = 'Capture now';
+    status.textContent = 'Hold the sheet flat, all four corner squares in view. It captures by itself.';
+    tick();
   });
 
   el.append(
@@ -148,14 +199,15 @@ export const captureScreen: Screen = (el) => {
     examPicker(() => window.dispatchEvent(new Event('hashchange'))),
     h('label', {}, `Photos, scans or scanner PDFs (up to ${MAX_FILES} files, ${MAX_PAGES} pages each)`, files),
     camera,
+    view,
     shoot,
     status,
-    video,
     log,
   );
 
   return () => {
     left = true;
+    clearTimeout(timer);
     stream?.getTracks().forEach((t) => t.stop());
   };
 };
