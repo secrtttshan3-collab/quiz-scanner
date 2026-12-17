@@ -15,7 +15,12 @@ export const classListScreen: Screen = (el) => {
   let message = '';
   let left = false;
   let activeName: string | undefined; // the record being edited, tracked by name so a picker Remove of another record keeps it
-  const activeIndex = () => recordIndex(activeName);
+  const activeIndex = () => {
+    const i = recordIndex(activeName);
+    // Stay on this record when an earlier one reconnects: moving would drop what was being edited.
+    if (!state.workbooks[i]?.restored) activeName = state.workbooks[i]?.name;
+    return i;
+  };
 
   const load = async () => {
     const wb = state.workbooks[activeIndex()];

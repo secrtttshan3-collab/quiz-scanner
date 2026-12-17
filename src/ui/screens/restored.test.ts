@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 // A record remembered from last time is listed but not yet readable: screens must not act on it.
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { recordIndex, state, type Workbook } from '../state';
+import { fakeFile } from '../testFiles';
 import { bonusScreen } from './bonus';
 import { classListScreen } from './classList';
 import { reviewScreen } from './review';
@@ -51,4 +53,24 @@ test('screens act on a connected record, never an unconnected one', () => {
   expect(recordIndex(undefined)).toBe(1);
   expect(recordIndex('a.xlsx')).toBe(1);
   expect(recordIndex('b.xlsx')).toBe(1);
+});
+
+test('Class list stays on its record, edits kept, when an earlier one reconnects', async () => {
+  const bytes = new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx'));
+  const connected = (name: string): Workbook => ({ ...book(name), handle: fakeFile(name, bytes) as unknown as FileSystemFileHandle });
+  state.workbooks = [book('a.xlsx', true), connected('b.xlsx')];
+  const el = document.createElement('section');
+  classListScreen(el);
+  await vi.waitFor(() => expect(el.querySelector('textarea')).not.toBeNull(), { timeout: 20_000 });
+  el.querySelector('textarea')!.value = 'Cruz, Ana';
+  const click = (t: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === t)!.click();
+  click('Add to list');
+  const typed = () => [...el.querySelectorAll<HTMLInputElement>('tbody input')].map((i) => i.value);
+  expect(typed()).toEqual(['Cruz, Ana']);
+
+  state.workbooks[0] = { ...connected('a.xlsx') }; // what Reconnect leaves behind
+  const term = el.querySelector('select')!;
+  term.dispatchEvent(new Event('change')); // any picker action redraws the screen
+  await new Promise((done) => setTimeout(done, 1000));
+  expect(typed()).toEqual(['Cruz, Ana']);
 });
