@@ -87,12 +87,6 @@ export function currentRecord(): Workbook | undefined {
   return books.find((w) => w.name === state.current) ?? books[0];
 }
 
-/** Which record a single-record screen acts on: the named one, else the first, skipping unconnected ones. */
-export function recordIndex(name: string | undefined): number {
-  const named = state.workbooks.findIndex((w) => w.name === name && !w.restored);
-  return named >= 0 ? named : Math.max(0, state.workbooks.findIndex((w) => !w.restored));
-}
-
 export function resolveItem(sheet: SessionSheet, index: number, mark: Mark): void {
   if (!state.quiz || 'error' in sheet.result) return;
   sheet.result.answers[index] = mark;

@@ -107,7 +107,6 @@ describe('write screen across several records', () => {
     document.body.replaceChildren(section);
     writeScreen(section);
     if (expectButton) await vi.waitFor(() => expect(button()).not.toBeNull(), { timeout: 20_000 });
-    else await vi.waitFor(() => expect(section.querySelector('button')).not.toBeNull(), { timeout: 20_000 });
   };
 
   test('routes each student to their own record, backing up both', async () => {
@@ -233,7 +232,8 @@ describe('write screen across several records', () => {
     state.workbooks = [];
 
     await mount(false);
-    expect(button()).toBeNull(); // the picker is shown, not a write button
+    expect(button()).toBeNull();
+    expect(el().textContent).toContain('Open a class record in the bar at the top.');
   });
 });
 

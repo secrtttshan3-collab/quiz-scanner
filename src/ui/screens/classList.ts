@@ -5,33 +5,23 @@ import { saveWorkbookWithBackup } from '../../excel/fileAccess';
 import { allRosters, renameStudents, saveRoster } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { state, recordIndex } from '../state';
-import { recordChooser, workbookPicker } from '../workbook';
+import { currentRecord, type Workbook } from '../state';
 
 export const classListScreen: Screen = (el) => {
+  // Fixed for this mount, so the edits made here can only ever be saved into the record they were read from.
+  const wb = currentRecord();
   let list: { rows: ClassRow[]; problems: string[] } | undefined;
-  let handle: FileSystemFileHandle | undefined;
   const pending = new Map<number, Change>(); // `from` is the name as first read, so a later outside edit is noticed
   let message = '';
   let left = false;
-  let activeName: string | undefined; // the record being edited, tracked by name so a picker Remove of another record keeps it
-  const activeIndex = () => {
-    const i = recordIndex(activeName);
-    // Stay on this record when an earlier one reconnects: moving would drop what was being edited.
-    if (!state.workbooks[i]?.restored) activeName = state.workbooks[i]?.name;
-    return i;
-  };
 
   const load = async () => {
-    const wb = state.workbooks[activeIndex()];
-    if (wb && !wb.restored && wb.handle !== handle) {
-      handle = wb.handle;
-      list = undefined;
-      pending.clear();
+    list = undefined;
+    pending.clear();
+    if (wb) {
       try {
         list = await readClassList(await (await wb.handle.getFile()).arrayBuffer());
       } catch (e) {
-        handle = undefined;
         message = `Could not read the file: ${(e as Error).message}`;
       }
     }
@@ -39,8 +29,7 @@ export const classListScreen: Screen = (el) => {
   };
 
   /** Writes the pending changes, then lets this device's attendance records follow. */
-  const save = async () => {
-    const wb = state.workbooks[activeIndex()]!;
+  const save = async (wb: Workbook) => {
     const changes = [...pending.values()];
     const names = list!.rows.map((r) => normalizeName(r.name)).filter(Boolean);
     const shared = names.filter((n, i) => names.indexOf(n) !== i);
@@ -61,7 +50,6 @@ export const classListScreen: Screen = (el) => {
     }
 
     message = 'Saved the class list. Open the file in Excel to see it.';
-    handle = undefined; // read the file again
     try {
       const buf = written!.slice().buffer as ArrayBuffer;
       wb.roster = await readRoster(buf, wb.term);
@@ -77,14 +65,10 @@ export const classListScreen: Screen = (el) => {
   };
 
   const draw = () => {
-    const top = [
-      h('h1', {}, 'Class list'),
-      h('p', { role: 'status' }, message),
-      workbookPicker(() => ((message = ''), void load())),
-      recordChooser((i) => ((activeName = state.workbooks[i]?.name), (message = ''), void load()), activeIndex()),
-    ].filter((n): n is HTMLElement => !!n);
-    const active = state.workbooks[activeIndex()];
-    if (!active || active.restored || !list) return el.replaceChildren(...top);
+    const heading = h('h1', {}, 'Class list');
+    if (!wb) return el.replaceChildren(heading, h('p', {}, 'Open a class record in the bar at the top.'));
+    const top = [heading, h('p', { role: 'status' }, message)];
+    if (!list) return el.replaceChildren(...top);
 
     const { rows, problems } = list;
     const nameAt = (r: ClassRow) => pending.get(r.row)?.to ?? r.name;
@@ -101,7 +85,7 @@ export const classListScreen: Screen = (el) => {
     const button = h('button', { type: 'button', class: 'primary' }, 'Back up and save to class record');
     button.addEventListener('click', () => {
       button.disabled = true;
-      void save();
+      void save(wb);
     });
     let agreed = false;
     const check = () => {

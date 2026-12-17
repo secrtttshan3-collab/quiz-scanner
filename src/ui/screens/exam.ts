@@ -5,11 +5,11 @@ import { saveWorkbookWithBackup } from '../../excel/fileAccess';
 import { getMapping, saveMapping } from '../../store/mapping';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { state, recordIndex } from '../state';
-import { recordChooser, workbookPicker } from '../workbook';
+import { currentRecord } from '../state';
 import { returnBonus } from './write';
 
 export const examScreen: Screen = (el) => {
+  const wb = currentRecord(); // fixed for this mount: the app remounts when the current record changes
   let data: Awaited<ReturnType<typeof readExamFile>> | undefined;
   let examId = '';
   let section = '';
@@ -19,13 +19,6 @@ export const examScreen: Screen = (el) => {
   let message = '';
   let pass = 0;
   let left = false;
-  let activeName: string | undefined; // the record this screen acts on, tracked by name so a picker Remove of another record keeps it
-  const activeIndex = () => {
-    const i = recordIndex(activeName);
-    // Stay on this record when an earlier one reconnects: moving would drop what was being edited.
-    if (!state.workbooks[i]?.restored) activeName = state.workbooks[i]?.name;
-    return i;
-  };
 
   const reset = () => {
     chosen = new Map();
@@ -52,15 +45,17 @@ export const examScreen: Screen = (el) => {
 
   const redraw = async () => {
     const current = ++pass;
+    const heading = h('h1', {}, 'Online exam');
+    // no file box without a record: opening one remounts the screen, which would drop the chosen file
+    if (!wb) return el.replaceChildren(heading, h('p', {}, 'Open a class record in the bar at the top.'));
     const top = [
-      h('h1', {}, 'Online exam'),
+      heading,
       h('p', { role: 'status' }, message),
       h('p', {}, 'In your exam’s Google Sheet choose File → Download → Microsoft Excel (.xlsx), then pick that file here.'),
       h('label', {}, 'Exam spreadsheet', picker),
     ];
-    const wb = state.workbooks[activeIndex()];
-    if (!data || !wb || wb.restored) {
-      el.replaceChildren(...top, workbookPicker(redraw));
+    if (!data) {
+      el.replaceChildren(...top);
       return;
     }
     if (!data.exams.length) {
@@ -79,7 +74,7 @@ export const examScreen: Screen = (el) => {
       col = column ?? (await getMapping(wb.name, `exam:${examId}`))?.col ?? 'C';
       info = await columnInfo(await (await wb.handle.getFile()).arrayBuffer(), wb.term, col);
     } catch (e) {
-      el.replaceChildren(...top, workbookPicker(redraw), h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`));
+      el.replaceChildren(...top, h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`));
       return;
     }
     if (left || current !== pass) return;
@@ -215,8 +210,6 @@ export const examScreen: Screen = (el) => {
           section = v;
           reset();
         }),
-        workbookPicker(redraw),
-        recordChooser((i) => ((activeName = state.workbooks[i]?.name), (message = ''), redraw()), activeIndex()),
         select('Score column', TARGET_COLS.map((c) => [c, c]), col, (v) => {
           column = v;
           message = '';
@@ -239,7 +232,7 @@ export const examScreen: Screen = (el) => {
             ),
           ),
         button,
-      ].filter((n): n is HTMLElement => !!n),
+      ].filter((n) => !!n),
     );
   };
 

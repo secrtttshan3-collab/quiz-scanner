@@ -9,7 +9,7 @@ import { h } from './dom';
 import { connectedRecords, currentRecord, state, switchQuiz, type Workbook } from './state';
 
 // Why a record could not be read for the chosen term, by record name. Module-level so it survives the
-// screen redraw that follows an open or term change (the picker is rebuilt fresh on every redraw).
+// redraws that follow an open or term change.
 const rosterErrors = new Map<string, string>();
 
 /** Reads every open record's roster for the term, keeping a record whose read fails (empty roster) and noting why. */
@@ -59,12 +59,16 @@ export const recordWarnings = (): string[] =>
   state.workbooks.flatMap((wb) => {
     const why = rosterErrors.get(wb.name);
     if (why) return [`${wb.name}: ${why}`];
-    if (wb.restored) return [`${wb.name}: click “Reconnect class records” to use it.`];
+    if (wb.restored) return [`${wb.name}: click “Reconnect” to use it.`];
     if (!wb.roster.length) return [`${wb.name}: no student names in the “${wb.term}” sheet yet.`];
     return [];
   });
 
-const currentKey = () => `${currentRecord()?.name ?? ''}|${state.term}`;
+/** Says later whether the current record or the term is another one; re-picking a file makes a new record. */
+function watch(): () => boolean {
+  const record = currentRecord(), term = state.term;
+  return () => currentRecord() !== record || state.term !== term;
+}
 
 /** Tells the listeners; a current roster that has arrived since they last heard counts as a change. */
 function notify(changed: boolean): void {
@@ -78,7 +82,7 @@ function notify(changed: boolean): void {
 
 /** Runs one change, remembers where it left things and tells the listeners. */
 async function change(action: () => unknown): Promise<void> {
-  const before = currentKey();
+  const changed = watch();
   notice = '';
   actions++;
   try {
@@ -89,7 +93,7 @@ async function change(action: () => unknown): Promise<void> {
   } finally {
     // a lost remember only costs a re-open next visit
     await remember({ current: state.current, term: state.term }).catch(() => {});
-    notify(currentKey() !== before);
+    notify(changed());
   }
 }
 
@@ -150,7 +154,7 @@ export async function restoreRecords(): Promise<void> {
   const answers = await Promise.all(found.map(async (h) => h.queryPermission({ mode: 'readwrite' })).map((p) => p.catch(() => 'prompt')));
   // Filtered only now: the teacher may have opened one of them while the browser was answering.
   const handles = found.filter((h) => !state.workbooks.some((w) => w.name === h.name));
-  const before = currentKey();
+  const changed = watch();
   const granted = answers.every((a) => a === 'granted');
   for (const handle of handles)
     state.workbooks.push({ handle, name: handle.name, term: state.term, roster: [], ...(granted ? { unseen: true } : { restored: true }) });
@@ -159,7 +163,7 @@ export async function restoreRecords(): Promise<void> {
     await loadRosters();
   }
   // If the teacher has acted, their action already told the screens; a second remount would drop what they typed.
-  notify(actions === start && currentKey() !== before);
+  notify(actions === start && changed());
 }
 
 async function askAgain(): Promise<void> {
@@ -237,15 +241,6 @@ export function recordBar(): HTMLElement {
   return bar;
 }
 
-/** A dropdown for the single-file screens to pick which open record they act on; null unless two or more are open. */
-export function recordChooser(onPick: (index: number) => void, current: number): HTMLElement | null {
-  if (connectedRecords().length < 2) return null;
-  const options = state.workbooks.flatMap((w, i) => (w.restored ? [] : [h('option', { value: String(i), selected: i === current }, w.name)]));
-  const select = h('select', {}, ...options);
-  select.addEventListener('change', () => onPick(Number(select.value)));
-  return h('label', {}, 'Which record', select);
-}
-
 /** A dropdown of saved exams; choosing one makes it the current exam everywhere, then calls onChange. */
 export function examPicker(onChange: () => void): HTMLElement {
   const select = h('select', { 'aria-label': 'Exam' });
@@ -261,60 +256,4 @@ export function examPicker(onChange: () => void): HTMLElement {
     ),
   );
   return h('label', {}, 'Exam', select);
-}
-
-export function workbookPicker(onChange: () => void): HTMLElement {
-  if (!state.workbooks.length && !canWriteFiles())
-    return h('p', { class: 'warn' }, 'Opening the class record needs Chrome or Edge on a computer.');
-
-  const error = h('span', { role: 'alert' }, recordNotice() && ` ${recordNotice()}`);
-  const attempt = async (action: () => Promise<void>) => {
-    try {
-      await action();
-      onChange();
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') error.textContent = ` ${(e as Error).message}`;
-    }
-  };
-
-  const openButton = h('button', { type: 'button', onclick: () => attempt(async () => void (await openRecords())) }, 'Open class records');
-  if (!state.workbooks.length) return h('p', {}, openButton, error);
-
-  const term = h('select', {}, ...TERMS.map((t) => h('option', { value: t, selected: t === state.term }, t)));
-  term.addEventListener('change', () => attempt(() => setTerm(term.value as Term)));
-
-  const list = h(
-    'ul',
-    {},
-    ...state.workbooks.map((wb) =>
-      h(
-        'li',
-        {},
-        `${wb.name} `,
-        h(
-          'button',
-          {
-            type: 'button',
-            onclick: () => attempt(() => removeRecord(wb.name)),
-          },
-          'Remove',
-        ),
-      ),
-    ),
-  );
-
-  const warnings = recordWarnings().map((text) => h('p', { class: 'warn' }, text));
-
-  return h(
-    'div',
-    {},
-    h('p', {}, 'Class records ', openButton),
-    list,
-    ...(state.workbooks.some((w) => w.restored)
-      ? [h('button', { type: 'button', class: 'primary', onclick: () => attempt(reconnect) }, 'Reconnect class records')]
-      : []),
-    h('label', {}, 'Term sheet', term),
-    error,
-    ...warnings,
-  );
 }

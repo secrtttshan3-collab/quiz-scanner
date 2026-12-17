@@ -6,7 +6,6 @@ import { allBonuses, saveBonuses } from '../../store/records';
 import type { Screen } from '../app';
 import { download, h } from '../dom';
 import { state, writePlan, type Workbook, connectedRecords } from '../state';
-import { workbookPicker } from '../workbook';
 
 const block = (col: TargetCol) => (col === 'S' ? 'major exam' : col >= 'L' ? 'performance task' : 'class standing');
 
@@ -43,7 +42,7 @@ export const writeScreen: Screen = (el) => {
     }
     const books = connectedRecords();
     if (!books.length) {
-      el.replaceChildren(heading, workbookPicker(redraw));
+      el.replaceChildren(heading, h('p', {}, 'Open a class record in the bar at the top.'));
       return;
     }
 
@@ -78,7 +77,7 @@ export const writeScreen: Screen = (el) => {
     });
 
     // The column as it stands in each record that will be written, for the overwrite warning.
-    let infos: { wb: Workbook; items: WriteItem[]; replaced: number; regraded: boolean; max0: number | null }[];
+    let infos: { wb: Workbook; term: Term; items: WriteItem[]; replaced: number; regraded: boolean; max0: number | null }[];
     try {
       infos = await Promise.all(
         [...byRecord].map(async ([wb, items]) => {
@@ -86,6 +85,7 @@ export const writeScreen: Screen = (el) => {
           const had = new Set(info.entries.map(normalizeName));
           return {
             wb,
+            term: wb.term,
             items,
             replaced: items.filter((i) => had.has(normalizeName(i.name))).length,
             regraded: info.max !== null && info.max !== max && info.entries.length > 0,
@@ -94,7 +94,7 @@ export const writeScreen: Screen = (el) => {
         }),
       );
     } catch (e) {
-      el.replaceChildren(heading, workbookPicker(redraw), h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`), h('p', { role: 'status' }, message), downloadBtn);
+      el.replaceChildren(heading, h('p', { class: 'warn' }, `Could not read the file: ${(e as Error).message}`), h('p', { role: 'status' }, message), downloadBtn);
       return;
     }
     if (left || current !== pass) return;
@@ -132,20 +132,20 @@ export const writeScreen: Screen = (el) => {
       const scoredNames: string[] = []; // names whose score actually landed this write
       let note = '';
       // Separate files cannot share a transaction, so each is written on its own and a failure leaves the rest.
-      for (const { wb, items } of infos) {
+      for (const { wb, term, items } of infos) {
         let missed: string[] = [];
         try {
           await saveWorkbookWithBackup(wb.handle, async (file) => {
-            const result = await writeScores(file, wb.term, col, max, items);
+            const result = await writeScores(file, term, col, max, items);
             missed = result.unmatched;
             return result.bytes;
           });
-          await saveMapping({ workbookId: wb.name, quizId: quiz.id, term: wb.term, col });
-          await returnBonus(wb.name, wb.term, col, items.map((i) => i.name).filter((n) => !missed.includes(n))).catch(
+          await saveMapping({ workbookId: wb.name, quizId: quiz.id, term, col });
+          await returnBonus(wb.name, term, col, items.map((i) => i.name).filter((n) => !missed.includes(n))).catch(
             () => void (note = ' Some attendance points on these scores could not be returned.'),
           );
           const n = items.length - missed.length;
-          wrote.push(`Wrote ${n} score${n === 1 ? '' : 's'} to ${wb.name} (${wb.term}, column ${col}).`);
+          wrote.push(`Wrote ${n} score${n === 1 ? '' : 's'} to ${wb.name} (${term}, column ${col}).`);
           missedAll.push(...missed);
           scoredNames.push(...items.filter((i) => !missed.includes(i.name)).map((i) => i.name));
         } catch (e) {
@@ -178,7 +178,6 @@ export const writeScreen: Screen = (el) => {
       ...[
         heading,
         h('p', { role: 'status' }, message),
-        workbookPicker(redraw),
         h('label', {}, 'Score column', select),
         h('p', {}, `${quiz.id}: row 7 (maximum) of column ${col} will be ${max}.`),
         ...infos
@@ -209,7 +208,7 @@ export const writeScreen: Screen = (el) => {
         downloadBtn,
         state.sheets.some((s) => s.written) &&
           h('button', { type: 'button', onclick: () => { state.sheets = state.sheets.filter((s) => !s.written); redraw(); } }, 'Done with this batch'),
-      ].filter((n): n is HTMLElement => !!n),
+      ].filter((n) => !!n),
     );
   };
 

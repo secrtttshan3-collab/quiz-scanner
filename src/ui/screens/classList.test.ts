@@ -74,7 +74,7 @@ test('adds, fixes and removes students, with a backup and a tick before removing
   expect((await allMeetings())[0].marks).toEqual({ 'santos, mary': 'P' });
 });
 
-test('keeps unsaved edits when another open record is removed in the picker', async () => {
+test('edits the current record', async () => {
   const makeRec = async (name: string, student: string) => {
     const zip = await JSZip.loadAsync(new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx')));
     const sheet = (await zip.file('xl/worksheets/sheet2.xml')!.async('string')).replace(
@@ -86,28 +86,13 @@ test('keeps unsaved edits when another open record is removed in the picker', as
     const handle = fakeFile(name, bytes);
     return { handle: handle as unknown as FileSystemFileHandle, name, term: 'prelim' as const, roster: await readRoster(buf(bytes), 'prelim') };
   };
-  window.showOpenFilePicker = async () => [] as unknown as FileSystemFileHandle[];
   state.workbooks = [await makeRec('a.xlsx', 'Alice, Ann'), await makeRec('b.xlsx', 'Bravo, Ben')];
 
+  state.current = 'b.xlsx';
+
   const el = document.createElement('section');
-  document.body.replaceChildren(el);
   classListScreen(el);
-  const inputs = () => [...el.querySelectorAll<HTMLInputElement>('tbody input')];
-  const save = () => el.querySelector<HTMLButtonElement>('button.primary');
-  const chooser = () => [...el.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.textContent === 'b.xlsx'))!;
-  await vi.waitFor(() => expect(inputs().map((i) => i.value)).toEqual(['Alice, Ann']), { timeout: 20_000 });
-
-  // Switch to editing record B, then rename Ben to Benjamin (unsaved).
-  chooser().value = '1';
-  chooser().dispatchEvent(new Event('change'));
-  await vi.waitFor(() => expect(inputs().map((i) => i.value)).toEqual(['Bravo, Ben']), { timeout: 20_000 });
-  inputs()[0].value = 'Bravo, Benjamin';
-  inputs()[0].dispatchEvent(new Event('change'));
-  expect(save()!.disabled).toBe(false);
-
-  // Remove the OTHER record (a.xlsx) in the picker. The edit on b.xlsx must survive.
-  [...el.querySelectorAll('li')].find((li) => li.textContent!.includes('a.xlsx'))!.querySelector('button')!.click();
-  await vi.waitFor(() => expect(state.workbooks.map((w) => w.name)).toEqual(['b.xlsx']), { timeout: 20_000 });
-  expect(inputs().map((i) => i.value)).toEqual(['Bravo, Benjamin']);
-  expect(save()!.disabled).toBe(false);
+  const inputs = () => [...el.querySelectorAll<HTMLInputElement>('tbody input')].map((i) => i.value);
+  await vi.waitFor(() => expect(inputs()).toEqual(['Bravo, Ben']), { timeout: 20_000 });
+  state.current = '';
 });

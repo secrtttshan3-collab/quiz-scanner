@@ -7,7 +7,7 @@ import { deleteKey, listKeys, saveKey } from '../store/mapping';
 import { allRosters } from '../store/records';
 import { state } from './state';
 import { fakeFile, recordFile as record } from './testFiles';
-import { examPicker, recordBar, restoreRecords } from './workbook';
+import { examPicker, onRecordsChange, recordBar, restoreRecords } from './workbook';
 
 const saved = new Map<string, unknown>();
 let storageFails = false;
@@ -173,6 +173,7 @@ test('waiting records show the count and Reconnect', async () => {
   expect(el.textContent).toContain('2 class records from last time');
   expect(dropdown('Record')).toBeNull();
   expect(removes()).toHaveLength(2);
+  expect(el.textContent).toContain('a.xlsx: click “Reconnect” to use it.');
   click('Reconnect');
   await loaded(2);
   await vi.waitFor(() => expect(el.textContent).not.toContain('from last time'));
@@ -202,4 +203,15 @@ test('a moved file warns after reconnect', async () => {
   await restore();
   click('Reconnect');
   await shows('a.xlsx: gone');
+});
+
+test('picking the current file again counts as a change, so screens reread it', async () => {
+  const a = await record('a.xlsx', 'Santos, Maria');
+  pick(a);
+  await loaded(1);
+  const heard = vi.fn();
+  const off = onRecordsChange(heard);
+  pick(a);
+  await vi.waitFor(() => expect(heard).toHaveBeenCalledWith(true), { timeout: 20_000 });
+  off();
 });

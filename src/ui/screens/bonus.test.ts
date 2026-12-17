@@ -9,7 +9,7 @@ import { readRoster, writeScores } from '../../excel/classRecord';
 import { score, type Mark } from '../../scoring';
 import { allBonuses, saveMeeting } from '../../store/records';
 import { state } from '../state';
-import { fakeFile } from '../testFiles';
+import { fakeFile, recordFile } from '../testFiles';
 import { bonusScreen } from './bonus';
 import { writeScreen } from './write';
 
@@ -104,4 +104,20 @@ describe('bonus screen', () => {
     await vi.waitFor(() => expect(el.textContent).toContain('Wrote 1 score'), slow);
     expect(await allBonuses()).toEqual([]);
   });
+});
+
+test('acts on the current record', async () => {
+  state.workbooks = await Promise.all(
+    [['a.xlsx', 'Alice, Ann'], ['b.xlsx', 'Bravo, Ben']].map(async ([name, student]) => ({
+      handle: (await recordFile(name, student)) as unknown as FileSystemFileHandle,
+      name,
+      term: 'prelim' as const,
+      roster: [{ row: 8, name: student }],
+    })),
+  );
+  state.current = 'b.xlsx';
+  const el = document.createElement('section');
+  bonusScreen(el);
+  await vi.waitFor(() => expect(el.textContent).toContain('No attendance is recorded here for b.xlsx'), slow);
+  state.current = '';
 });

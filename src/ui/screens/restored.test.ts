@@ -3,10 +3,13 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { recordIndex, state, type Workbook } from '../state';
+import { mountApp } from '../app';
+import { state, type Workbook } from '../state';
 import { fakeFile } from '../testFiles';
+import { reconnect } from '../workbook';
 import { bonusScreen } from './bonus';
 import { classListScreen } from './classList';
+import { examScreen } from './exam';
 import { reviewScreen } from './review';
 import { writeScreen } from './write';
 
@@ -23,54 +26,55 @@ const book = (name: string, restored?: boolean): Workbook => ({
 
 beforeEach(() => {
   getFile.mockClear();
-  window.showOpenFilePicker = async () => [];
   state.workbooks = [book('a.xlsx', true)];
+  state.current = 'a.xlsx';
   state.quiz = { id: 'Q', key: ['A'] };
   state.sheets = [{ label: 'Sheet 1', result: { error: 'unreadable' } as never, resolved: new Set() }];
 });
 
 test.each([
-  ['Review', reviewScreen],
   ['Class record', writeScreen],
   ['Class list', classListScreen],
   ['Attendance bonus', bonusScreen],
-])('%s offers Reconnect without reading the file', async (_, screen) => {
+  ['Online exam', examScreen],
+])('%s points to the bar without reading the file', async (heading, screen) => {
   const el = document.createElement('section');
   screen(el);
-  await vi.waitFor(() => expect(el.textContent).toContain('Reconnect class records'));
+  await vi.waitFor(() => expect(el.textContent).toContain('Open a class record in the bar at the top.'));
+  expect(el.querySelector('h1')!.textContent).toBe(heading);
+  expect(el.querySelector('input, select, button')).toBeNull();
+  expect(getFile).not.toHaveBeenCalled();
+});
+
+test('Review still offers a roster upload while the only records are unconnected', async () => {
+  const el = document.createElement('section');
+  reviewScreen(el);
+  expect(el.querySelector('input[name="class-list"]')).not.toBeNull();
   await new Promise((done) => setTimeout(done, 50));
   expect(getFile).not.toHaveBeenCalled();
 });
 
-test('Review still offers a roster upload while the only records are unconnected', () => {
-  const el = document.createElement('section');
-  reviewScreen(el);
-  expect(el.querySelector('input[type="file"]')).not.toBeNull();
-});
-
-test('screens act on a connected record, never an unconnected one', () => {
-  state.workbooks = [book('a.xlsx', true), book('b.xlsx')];
-  expect(recordIndex(undefined)).toBe(1);
-  expect(recordIndex('a.xlsx')).toBe(1);
-  expect(recordIndex('b.xlsx')).toBe(1);
-});
-
 test('Class list stays on its record, edits kept, when an earlier one reconnects', async () => {
   const bytes = new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx'));
-  const connected = (name: string): Workbook => ({ ...book(name), handle: fakeFile(name, bytes) as unknown as FileSystemFileHandle });
-  state.workbooks = [book('a.xlsx', true), connected('b.xlsx')];
-  const el = document.createElement('section');
-  classListScreen(el);
-  await vi.waitFor(() => expect(el.querySelector('textarea')).not.toBeNull(), { timeout: 20_000 });
-  el.querySelector('textarea')!.value = 'Cruz, Ana';
-  const click = (t: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === t)!.click();
-  click('Add to list');
-  const typed = () => [...el.querySelectorAll<HTMLInputElement>('tbody input')].map((i) => i.value);
+  const connected = (name: string): Workbook => {
+    const handle = Object.assign(fakeFile(name, bytes), { requestPermission: async () => 'granted' });
+    return { ...book(name), handle: handle as unknown as FileSystemFileHandle };
+  };
+  state.workbooks = [{ ...connected('a.xlsx'), restored: true }, connected('b.xlsx')];
+  state.current = 'b.xlsx';
+  const root = document.createElement('div');
+  document.body.replaceChildren(root);
+  location.hash = '#/classlist';
+  await new Promise((done) => setTimeout(done, 20));
+  mountApp(root);
+  const el = () => root.querySelector('[data-screen]')!;
+  await vi.waitFor(() => expect(el().querySelector('textarea')).not.toBeNull(), { timeout: 20_000 });
+  el().querySelector('textarea')!.value = 'Cruz, Ana';
+  [...el().querySelectorAll('button')].find((b) => b.textContent === 'Add to list')!.click();
+  const typed = () => [...el().querySelectorAll<HTMLInputElement>('tbody input')].map((i) => i.value);
   expect(typed()).toEqual(['Cruz, Ana']);
 
-  state.workbooks[0] = { ...connected('a.xlsx') }; // what Reconnect leaves behind
-  const term = el.querySelector('select')!;
-  term.dispatchEvent(new Event('change')); // any picker action redraws the screen
-  await new Promise((done) => setTimeout(done, 1000));
+  await reconnect();
+  expect(state.workbooks[0].restored).toBeUndefined();
   expect(typed()).toEqual(['Cruz, Ana']);
 });

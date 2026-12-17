@@ -9,7 +9,7 @@ import { allRosters, importRoster } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { chooseSet, needsSet, openFlags, readConfig, resolveItem, state, type SessionSheet, connectedRecords } from '../state';
-import { examPicker, workbookPicker } from '../workbook';
+import { examPicker } from '../workbook';
 
 const SUGGESTIONS = 8;
 
@@ -98,7 +98,6 @@ export const reviewScreen: Screen = (el) => {
     el.append(
       h('p', {}, `Quiz: ${quiz.id}. ${state.sheets.length} sheets.`),
       examPicker(redraw),
-      workbookPicker(redraw),
       ...(connectedRecords().length ? [] : [rosterPicker()]),
       ...state.sheets.map((s, i) => card(s, i, quiz.key.length)),
       h('p', {}, h('a', { href: '#/write' }, 'Continue to Class record')),

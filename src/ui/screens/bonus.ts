@@ -6,8 +6,7 @@ import { saveWorkbookWithBackup, writeError } from '../../excel/fileAccess';
 import { allBonuses, allMeetings, backupStatus, saveBonuses } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { state, recordIndex } from '../state';
-import { recordChooser, workbookPicker } from '../workbook';
+import { currentRecord } from '../state';
 
 const REASONS: Record<Exclude<BonusRow['status'], 'ok'>, string> = {
   'no-score': 'no score, skipped',
@@ -18,6 +17,7 @@ const REASONS: Record<Exclude<BonusRow['status'], 'ok'>, string> = {
 };
 
 export const bonusScreen: Screen = (el) => {
+  const wb = currentRecord(); // fixed for this mount: the app remounts when the current record changes
   let col: TargetCol = 'C';
   let limit = '';
   let fresh = new Set<string>();
@@ -25,20 +25,12 @@ export const bonusScreen: Screen = (el) => {
   let confirmedFirst = ''; // the class and term the teacher says never had a bonus
   let pass = 0;
   let left = false;
-  let activeName: string | undefined; // the record this screen acts on, tracked by name so a picker Remove of another record keeps it
-  const activeIndex = () => {
-    const i = recordIndex(activeName);
-    // Stay on this record when an earlier one reconnects: moving would drop what was being edited.
-    if (!state.workbooks[i]?.restored) activeName = state.workbooks[i]?.name;
-    return i;
-  };
 
   const redraw = async () => {
     const current = ++pass;
     const heading = h('h1', {}, 'Attendance bonus');
-    const wb = state.workbooks[activeIndex()];
-    if (!wb || wb.restored) {
-      el.replaceChildren(heading, workbookPicker(redraw));
+    if (!wb) {
+      el.replaceChildren(heading, h('p', {}, 'Open a class record in the bar at the top.'));
       return;
     }
     const { term } = wb;
@@ -61,7 +53,7 @@ export const bonusScreen: Screen = (el) => {
     try {
       now = await plan(await (await wb.handle.getFile()).arrayBuffer());
     } catch (e) {
-      el.replaceChildren(heading, workbookPicker(redraw), h('p', { class: 'warn' }, `Could not read: ${(e as Error).message}`));
+      el.replaceChildren(heading, h('p', { class: 'warn' }, `Could not read: ${(e as Error).message}`));
       return;
     }
     if (left || current !== pass) return;
@@ -158,8 +150,6 @@ export const bonusScreen: Screen = (el) => {
       ...([
         heading,
         h('p', { role: 'status' }, message),
-        workbookPicker(redraw),
-        recordChooser((i) => ((activeName = state.workbooks[i]?.name), (message = ''), redraw()), activeIndex()),
         backupStatus().stale && h('p', { class: 'warn' }, 'Attendance has changed since the last backup. Save one on the Attendance screen.'),
         h('label', {}, 'Score column', column),
         h('label', {}, 'At most this many points per student', cap),
