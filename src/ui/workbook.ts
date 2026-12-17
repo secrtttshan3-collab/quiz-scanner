@@ -16,9 +16,11 @@ const rosterErrors = new Map<string, string>();
 async function loadRosters(): Promise<void> {
   for (const wb of state.workbooks) {
     const term = state.term;
-    wb.term = term;
     rosterErrors.delete(wb.name);
-    if (wb.restored) continue; // reading would fail until the browser is asked again
+    if (wb.restored) {
+      wb.term = term; // reading would fail until the browser is asked again
+      continue;
+    }
     let roster: Workbook['roster'] = [];
     let why = '';
     try {
@@ -27,6 +29,7 @@ async function loadRosters(): Promise<void> {
       why = (e as Error).message;
     }
     if (term !== state.term) continue; // the term changed while reading; that change reads it again
+    wb.term = term; // set with its roster, so a redraw in between never pairs old names with the new term
     wb.roster = roster;
     if (why) rosterErrors.set(wb.name, why);
   }

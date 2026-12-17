@@ -6,10 +6,23 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { allMeetings, deleteMeeting, saveMeeting, saveRoster } from '../../store/records';
 import { mountApp } from '../app';
 import { state } from '../state';
+import { pickRecord } from '../workbook';
 import { fakeFile } from '../testFiles';
 import { attendanceScreen } from './attendance';
 
 // fakeFile handles hold functions, which IndexedDB cannot store.
+const failRedraw = vi.hoisted(() => ({ next: false }));
+vi.mock('../../store/records', async (original) => {
+  const real = await original<typeof import('../../store/records')>();
+  return {
+    ...real,
+    allRosters: async () => {
+      if (!failRedraw.next) return real.allRosters();
+      failRedraw.next = false;
+      throw new Error('boom');
+    },
+  };
+});
 vi.mock('../../store/files', () => ({ rememberFiles: async () => {}, forgetFile: async () => {}, rememberedFiles: async () => [] }));
 
 /** A template copy, with one student in the prelim sheet (B8) unless the name is empty. */
@@ -178,6 +191,46 @@ describe('attendance screen', () => {
     await vi.waitFor(() => expect(screen().textContent).toContain('Class list of app.xlsx is ready.'), { timeout: 20_000 });
     root.remove();
     delete (window as Partial<Window>).showOpenFilePicker;
+  });
+
+  test('a redraw that fails does not cost the next tap', async () => {
+    const screen = open('slip.xlsx', [{ row: 8, name: 'Cruz, Ana' }, { row: 9, name: 'Reyes, Ben' }]);
+    const press = (n: string) => screen.querySelector<HTMLButtonElement>(`[aria-label="Present: ${n}"]`)!.click();
+    await vi.waitFor(() => expect(screen.querySelector('li[data-student]')).not.toBeNull());
+    failRedraw.next = true;
+    press('Cruz, Ana');
+    await vi.waitFor(() => expect(failRedraw.next).toBe(false));
+    press('Reyes, Ben');
+    await vi.waitFor(async () =>
+      expect((await allMeetings()).find((m) => m.classId === 'slip.xlsx')?.marks).toEqual({ 'cruz, ana': 'P', 'reyes, ben': 'P' }),
+    );
+    delete (window as Partial<Window>).showOpenFilePicker;
+  });
+
+  test('a picked date survives a record switch but not leaving the screen', async () => {
+    const book = (name: string) => ({ handle: {} as FileSystemFileHandle, name, term: 'prelim' as const, roster: [{ row: 8, name }] });
+    state.term = 'prelim';
+    state.workbooks = [book('one.xlsx'), book('two.xlsx')];
+    state.current = 'one.xlsx';
+    const root = document.createElement('div');
+    document.body.append(root);
+    location.hash = '#/attendance';
+    await new Promise((done) => setTimeout(done, 20));
+    mountApp(root);
+    const date = () => root.querySelector<HTMLInputElement>('[data-screen] input[name="date"]');
+    await vi.waitFor(() => expect(date()).not.toBeNull());
+    const today = date()!.value;
+    date()!.value = '2026-01-05';
+    date()!.dispatchEvent(new Event('change'));
+    await pickRecord('two.xlsx');
+    await vi.waitFor(() => expect(root.querySelector('li[data-student="two.xlsx"]')).not.toBeNull());
+    expect(date()!.value).toBe('2026-01-05');
+
+    location.hash = '#/sheet';
+    await new Promise((done) => setTimeout(done, 20));
+    location.hash = '#/attendance';
+    await vi.waitFor(() => expect(date()?.value).toBe(today));
+    root.remove();
   });
 
   test('without the file API, attendance keeps the plain upload', async () => {

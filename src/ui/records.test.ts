@@ -143,6 +143,22 @@ test('setTerm rereads every roster for the new term', async () => {
   expect(changed).toHaveBeenLastCalledWith(true);
 });
 
+test("a record's term and roster change together", async () => {
+  const file = await a();
+  await add(file);
+  const read = file.getFile;
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  file.getFile = async () => (await held, read());
+  const done = setTerm('midterm');
+  await new Promise((tick) => setTimeout(tick, 0));
+  const wb = state.workbooks[0];
+  expect([wb.term, wb.roster.length]).toEqual(['prelim', 1]);
+  release();
+  await done;
+  expect([wb.term, wb.roster.length]).toEqual(['midterm', 0]);
+});
+
 test('restoreRecords with permission kept opens them at once', async () => {
   remembered(await a(), 'granted');
   remembered(await b(), 'granted');

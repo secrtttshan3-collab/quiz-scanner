@@ -5,7 +5,7 @@ import { canWriteFiles } from '../../excel/fileAccess';
 import { allMeetings, allRosters, deleteMeeting, importRoster, saveMeeting } from '../../store/records';
 import type { Screen } from '../app';
 import { h } from '../dom';
-import { currentRecord, state } from '../state';
+import { currentRecord } from '../state';
 import { transferPanel } from '../transfer';
 import { openRecords, recordNotice } from '../workbook';
 
@@ -17,10 +17,13 @@ const chosen = { classId: '', term: 'prelim' as Term }; // used while no record 
 const status = { message: '', error: '' };
 let queue = Promise.resolve(); // taps are saved one after another, across remounts too
 let repaint: () => unknown = () => {};
+// A date the teacher picked outlives a remount (record or term switch), but not leaving the screen.
+let pickedDate = '';
+window.addEventListener('hashchange', () => (pickedDate = '')); // added on import, so it runs before mountApp's
 
 export const attendanceScreen: Screen = (el) => {
-  let date = localDate();
-  let picked = false; // a date the teacher chose stays; otherwise it follows today
+  let date = pickedDate || localDate();
+  let picked = !!pickedDate; // a date the teacher chose stays; otherwise it follows today
   let pass = 0;
   let left = false;
   let inUse = ''; // the class on show, for the transfer panel
@@ -33,7 +36,8 @@ export const attendanceScreen: Screen = (el) => {
         await job();
       })
       .catch((e) => void (status.error = `Not saved: ${(e as Error).message}`))
-      .then(async () => void (await repaint()));
+      .then(async () => void (await repaint()))
+      .catch(() => {}); // a failed redraw must not skip the next job
   };
 
   const addClass = async (file: File) => {
@@ -77,7 +81,7 @@ export const attendanceScreen: Screen = (el) => {
     // An open record is the class, even with no names: never fall back to another one.
     const wb = currentRecord();
     const classId = wb?.name ?? chosen.classId;
-    const term = wb ? state.term : chosen.term;
+    const term = wb ? wb.term : chosen.term; // wb.term always matches wb.roster
     const names = wb ? wb.roster.map((r) => r.name) : (rosters.find((r) => r.classId === classId && r.term === term)?.names ?? []);
     inUse = classId;
     const meeting = meetings.find((m) => m.classId === classId && m.term === term && m.date === date);
@@ -104,6 +108,7 @@ export const attendanceScreen: Screen = (el) => {
     dateInput.addEventListener('change', () => {
       date = dateInput.value || date;
       picked = date !== localDate();
+      pickedDate = picked ? date : '';
       redraw();
     });
 
