@@ -248,6 +248,8 @@ tbody tr:hover { background: var(--raised); }
 .roll button { min-width: 44px; min-height: 44px; }
 .roll .points { width: 4.5em; text-align: right; font-size: 0.85em; }
 
+.record-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 20px; }
+
 /* Narrow screens: the rail folds into a top bar with a drawer. */
 @media (max-width: 860px) {
   #app { grid-template-columns: 1fr; }

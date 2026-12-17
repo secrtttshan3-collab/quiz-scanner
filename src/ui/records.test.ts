@@ -284,3 +284,21 @@ test('a record removed while a re-picked file is compared does not cost another 
   await add(first);
   expect(names()).toEqual(['b.xlsx', 'a.xlsx']);
 });
+
+test.each([
+  ['a cancelled picker', async () => {
+    window.showOpenFilePicker = async () => { throw new DOMException('cancelled', 'AbortError'); };
+    await addRecords();
+  }],
+  ['removing another record', () => removeRecord('b.xlsx')],
+])('the current roster arriving is reported even after %s during the restore', async (_, act) => {
+  const { release } = slow(remembered(await a(), 'granted'));
+  remembered(await b(), 'granted');
+  const done = restoreRecords();
+  await vi.waitFor(() => expect(names()).toEqual(['a.xlsx', 'b.xlsx']));
+  await act();
+  expect(changed).toHaveBeenLastCalledWith(false); // nothing has arrived yet
+  release();
+  await done;
+  expect(changed).toHaveBeenLastCalledWith(true);
+});

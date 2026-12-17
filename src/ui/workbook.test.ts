@@ -7,7 +7,7 @@ import { deleteKey, listKeys, saveKey } from '../store/mapping';
 import { allRosters } from '../store/records';
 import { state } from './state';
 import { fakeFile, recordFile as record } from './testFiles';
-import { examPicker, restoreRecords, workbookPicker } from './workbook';
+import { examPicker, recordBar, restoreRecords } from './workbook';
 
 const saved = new Map<string, unknown>();
 let storageFails = false;
@@ -19,6 +19,7 @@ vi.mock('../store/files', () => ({
   forgetFile: async (n: string) => void saved.delete(n),
   rememberedFiles: async () => [...saved.values()],
 }));
+vi.mock('../store/openRecords', () => ({ remember: async () => {}, recall: async () => undefined }));
 
 const template = () => new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx'));
 
@@ -31,9 +32,14 @@ const noPrelim = async (name: string) => {
 };
 
 let el: HTMLElement;
-const render = () => el.replaceChildren(workbookPicker(render));
+const render = () => el.replaceChildren(recordBar()); // the bar redraws itself from then on
 const click = (text: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === text)!.click();
 const removes = () => [...el.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === 'Remove');
+const dropdown = (label: string) => el.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+const choose = (label: string, value: string) => {
+  dropdown(label).value = value;
+  dropdown(label).dispatchEvent(new Event('change'));
+};
 
 beforeEach(async () => {
   state.workbooks = [];
@@ -78,72 +84,75 @@ test('renders a disabled empty state when no exams are saved', async () => {
   expect(select.options[0].disabled).toBe(true);
 });
 
-test('opens several records and reads each roster', async () => {
-  const a = await record('a.xlsx', 'Santos, Maria'), b = await record('b.xlsx', 'Cruz, Ana');
-  window.showOpenFilePicker = async () => [a, b] as unknown as FileSystemFileHandle[];
-
-  click('Open class records');
-  await vi.waitFor(() => expect(state.workbooks.every((w) => w.roster.length > 0) && state.workbooks.length === 2).toBe(true), { timeout: 20_000 });
-  expect(state.workbooks.map((w) => w.name)).toEqual(['a.xlsx', 'b.xlsx']);
-});
-
-test('remove drops one record from the set', async () => {
-  const a = await record('a.xlsx', 'Santos, Maria'), b = await record('b.xlsx', 'Cruz, Ana');
-  window.showOpenFilePicker = async () => [a, b] as unknown as FileSystemFileHandle[];
-
-  click('Open class records');
-  await vi.waitFor(() => expect(removes()).toHaveLength(2), { timeout: 20_000 });
-  removes()[0].click();
-  await vi.waitFor(() => expect(state.workbooks).toHaveLength(1), { timeout: 20_000 });
-  expect(state.workbooks.map((w) => w.name)).toEqual(['b.xlsx']);
-});
-
-test('a file missing the chosen term reports only that file', async () => {
-  const bad = await noPrelim('bad.xlsx'), good = await record('good.xlsx', 'Santos, Maria');
-  window.showOpenFilePicker = async () => [bad, good] as unknown as FileSystemFileHandle[];
-
-  click('Open class records');
-  await vi.waitFor(() => expect(el.textContent).toContain('bad.xlsx'), { timeout: 20_000 });
-  expect(state.workbooks.find((w) => w.name === 'good.xlsx')!.roster.length).toBeGreaterThan(0);
-});
-
 const pick = (...files: unknown[]) => {
   window.showOpenFilePicker = async () => files as FileSystemFileHandle[];
   click('Open class records');
 };
 const loaded = (n: number) =>
   vi.waitFor(() => expect(state.workbooks.filter((w) => w.roster.length).length).toBe(n), { timeout: 20_000 });
-const names = () => state.workbooks.map((w) => w.name);
-
-test('opening adds to the list and a reopened file replaces its entry', async () => {
-  const a = await record('a.xlsx', 'Santos, Maria');
-  pick(a, await record('b.xlsx', 'Cruz, Ana'));
-  await loaded(2);
-  a.content = (await record('a.xlsx', 'Lim, Jo')).content; // the same file, edited
-  pick(a);
-  await vi.waitFor(() => expect(state.workbooks[0].roster.map((r) => r.name)).toContain('Lim, Jo'), { timeout: 20_000 });
-  expect(names()).toEqual(['a.xlsx', 'b.xlsx']);
-});
-
-test('opening remembers the files and saves their names for attendance', async () => {
-  pick(await record('a.xlsx', 'Santos, Maria'));
-  await loaded(1);
-  expect(saved.has('a.xlsx')).toBe(true);
-  expect((await allRosters()).some((r) => r.classId === 'a.xlsx' && r.names.includes('Santos, Maria'))).toBe(true);
-});
-
-test('remove forgets the file', async () => {
+const shows = (text: string) => vi.waitFor(() => expect(el.textContent).toContain(text), { timeout: 20_000 });
+const options = () => [...dropdown('Record').options].map((o) => o.value);
+const two = async () => {
   pick(await record('a.xlsx', 'Santos, Maria'), await record('b.xlsx', 'Cruz, Ana'));
   await vi.waitFor(() => expect(removes()).toHaveLength(2), { timeout: 20_000 });
-  removes()[0].click();
-  await vi.waitFor(() => expect(state.workbooks).toHaveLength(1));
-  expect([...saved.keys()]).toEqual(['b.xlsx']);
+};
+
+test('with nothing open it offers Open class records', () => {
+  expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Open class records']);
+  expect(el.querySelector('select, details')).toBeNull();
 });
 
-test('files still open when storage is unavailable', async () => {
-  storageFails = true;
+test('opening records shows them in the Record dropdown with the first selected', async () => {
+  await two();
+  expect(options()).toEqual(['a.xlsx', 'b.xlsx']);
+  expect(dropdown('Record').value).toBe('a.xlsx');
+  expect(dropdown('Term').value).toBe('prelim');
+  expect(el.querySelector('summary')!.textContent).toBe('Records (2)');
+});
+
+test('choosing another record in the dropdown makes it current', async () => {
+  await two();
+  dropdown('Record').focus();
+  choose('Record', 'b.xlsx');
+  await vi.waitFor(() => expect(state.current).toBe('b.xlsx'));
+  await vi.waitFor(() => expect(document.activeElement).toBe(dropdown('Record'))); // the redraw keeps a keyboard user's place
+  expect(dropdown('Record').value).toBe('b.xlsx');
+});
+
+test('changing the Term dropdown rereads the rosters', async () => {
+  await two();
+  choose('Term', 'midterm');
+  await shows('a.xlsx: no student names in the “midterm” sheet yet.');
+  expect(state.workbooks.every((w) => w.term === 'midterm' && !w.roster.length)).toBe(true);
+});
+
+test('Remove in the Records list drops that record', async () => {
+  await two();
+  el.querySelector('details')!.open = true;
+  removes()[0].click();
+  await vi.waitFor(() => expect(options()).toEqual(['b.xlsx']));
+  expect([...saved.keys()]).toEqual(['b.xlsx']);
+  expect(el.querySelector('details')!.open).toBe(true); // ready for the next Remove
+});
+
+test('a refused duplicate name shows its warning', async () => {
   pick(await record('a.xlsx', 'Santos, Maria'));
   await loaded(1);
+  pick(await record('a.xlsx', 'Lim, Jo'));
+  await shows('a.xlsx is already open from another folder. Rename one of the files first.');
+});
+
+test('a file missing the chosen term reports only that file', async () => {
+  pick(await noPrelim('bad.xlsx'), await record('good.xlsx', 'Santos, Maria'));
+  await shows('bad.xlsx:');
+  expect(el.querySelectorAll('p.warn')).toHaveLength(1);
+  expect(state.workbooks.find((w) => w.name === 'good.xlsx')!.roster.length).toBeGreaterThan(0);
+});
+
+test('without file access it says Chrome or Edge', () => {
+  delete (window as Partial<Window>).showOpenFilePicker;
+  render();
+  expect(el.textContent).toBe('Opening class records needs Chrome or Edge on a computer.');
 });
 
 const restored = async (name: string, permission: () => Promise<string>) => {
@@ -153,33 +162,37 @@ const restored = async (name: string, permission: () => Promise<string>) => {
 };
 const restore = async () => {
   await restoreRecords();
-  render();
-  expect(el.textContent).toContain('Reconnect class records');
+  expect(el.textContent).toContain('from last time');
   expect(state.workbooks.every((w) => !w.roster.length)).toBe(true);
 };
 
-test('restored records ask to reconnect, then read', async () => {
+test('waiting records show the count and Reconnect', async () => {
   await restored('a.xlsx', async () => 'granted');
+  await restored('b.xlsx', async () => 'granted');
   await restore();
-  click('Reconnect class records');
-  await loaded(1);
-  await vi.waitFor(() => expect(el.textContent).not.toContain('Reconnect class records'));
+  expect(el.textContent).toContain('2 class records from last time');
+  expect(dropdown('Record')).toBeNull();
+  expect(removes()).toHaveLength(2);
+  click('Reconnect');
+  await loaded(2);
+  await vi.waitFor(() => expect(el.textContent).not.toContain('from last time'));
+  expect(options()).toEqual(['a.xlsx', 'b.xlsx']);
 });
 
 test('declining permission keeps the record and says so', async () => {
   await restored('a.xlsx', async () => 'denied');
   await restore();
-  click('Reconnect class records');
-  await vi.waitFor(() => expect(el.textContent).toContain('a.xlsx: permission was not given'));
-  expect(state.workbooks).toHaveLength(1);
+  click('Reconnect');
+  await shows('a.xlsx: permission was not given');
+  expect(el.textContent).toContain('1 class record from last time');
 });
 
 test('a prompt the browser will not show asks for another click and the rest still connect', async () => {
   await restored('a.xlsx', async () => { throw new DOMException('no activation', 'SecurityError'); });
   await restored('b.xlsx', async () => 'granted');
   await restore();
-  click('Reconnect class records');
-  await vi.waitFor(() => expect(el.textContent).toContain('a.xlsx: click the button again'), { timeout: 20_000 });
+  click('Reconnect');
+  await shows('a.xlsx: click the button again');
   expect(state.workbooks.find((w) => w.name === 'b.xlsx')!.roster.length).toBeGreaterThan(0);
 });
 
@@ -187,6 +200,6 @@ test('a moved file warns after reconnect', async () => {
   const a = await restored('a.xlsx', async () => 'granted');
   a.getFile = async () => { throw new DOMException('gone', 'NotFoundError'); };
   await restore();
-  click('Reconnect class records');
-  await vi.waitFor(() => expect(el.textContent).toContain('a.xlsx: gone'));
+  click('Reconnect');
+  await shows('a.xlsx: gone');
 });

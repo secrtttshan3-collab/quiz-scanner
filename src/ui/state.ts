@@ -24,6 +24,7 @@ export type Workbook = {
   term: Term;
   roster: { row: number; name: string }[];
   restored?: boolean; // remembered from last time; not readable until the teacher reconnects
+  unseen?: boolean; // loading at start: listeners have not yet been told its roster arrived
 };
 
 export const state = {

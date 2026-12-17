@@ -66,6 +66,16 @@ export const recordWarnings = (): string[] =>
 
 const currentKey = () => `${currentRecord()?.name ?? ''}|${state.term}`;
 
+/** Tells the listeners; a current roster that has arrived since they last heard counts as a change. */
+function notify(changed: boolean): void {
+  const current = currentRecord();
+  if (current?.unseen && current.roster.length) {
+    delete current.unseen;
+    changed = true;
+  }
+  listeners.forEach((fn) => fn(changed));
+}
+
 /** Runs one change, remembers where it left things and tells the listeners. */
 async function change(action: () => unknown): Promise<void> {
   const before = currentKey();
@@ -79,8 +89,7 @@ async function change(action: () => unknown): Promise<void> {
   } finally {
     // a lost remember only costs a re-open next visit
     await remember({ current: state.current, term: state.term }).catch(() => {});
-    const changed = currentKey() !== before;
-    listeners.forEach((fn) => fn(changed));
+    notify(currentKey() !== before);
   }
 }
 
@@ -144,14 +153,13 @@ export async function restoreRecords(): Promise<void> {
   const before = currentKey();
   const granted = answers.every((a) => a === 'granted');
   for (const handle of handles)
-    state.workbooks.push({ handle, name: handle.name, term: state.term, roster: [], ...(granted ? {} : { restored: true }) });
+    state.workbooks.push({ handle, name: handle.name, term: state.term, roster: [], ...(granted ? { unseen: true } : { restored: true }) });
   if (granted) {
     for (const handle of handles) await saveNames(handle);
     await loadRosters();
   }
   // If the teacher has acted, their action already told the screens; a second remount would drop what they typed.
-  const changed = actions === start && currentKey() !== before;
-  listeners.forEach((fn) => fn(changed));
+  notify(actions === start && currentKey() !== before);
 }
 
 async function askAgain(): Promise<void> {
@@ -176,6 +184,58 @@ async function askAgain(): Promise<void> {
 
 /** Asks the browser to let the remembered records be read again. Call from a click. */
 export const reconnect = () => change(askAgain);
+
+/** The opened records, the current one and the term, shown above every screen. Redraws itself after each change. */
+export function recordBar(): HTMLElement {
+  const bar = h('div', { class: 'record-bar no-print' });
+  const button = (text: string, onclick: () => Promise<unknown>) =>
+    // a failure is already in recordNotice(), which the redraw shows
+    h('button', { type: 'button', onclick: () => void onclick().catch(() => {}) }, text);
+  const dropdown = (label: string, values: readonly string[], chosen: string, pick: (value: string) => Promise<void>) => {
+    const select = h('select', { 'aria-label': label }, ...values.map((v) => h('option', { value: v, selected: v === chosen }, v)));
+    select.addEventListener('change', () => void pick(select.value).catch(() => {}));
+    return h('label', {}, label, select);
+  };
+
+  const draw = () => {
+    const open = connectedRecords().map((w) => w.name);
+    const waiting = state.workbooks.length - open.length;
+    if (!state.workbooks.length && !canWriteFiles())
+      return bar.replaceChildren(h('p', { class: 'warn' }, 'Opening class records needs Chrome or Edge on a computer.'));
+
+    // Redrawing must not close the list being worked through or drop a keyboard user's place.
+    const listOpen = !!bar.querySelector('details')?.open;
+    const focused = bar.contains(document.activeElement) ? document.activeElement!.getAttribute('aria-label') : null;
+    bar.replaceChildren(
+      ...(waiting
+        ? [h('span', {}, `${waiting} class record${waiting === 1 ? '' : 's'} from last time`), button('Reconnect', reconnect)]
+        : []),
+      ...(open.length
+        ? [
+            dropdown('Record', open, currentRecord()!.name, pickRecord),
+            dropdown('Term', TERMS, state.term, (term) => setTerm(term as Term)),
+          ]
+        : []),
+      button('Open class records', addRecords),
+      ...(state.workbooks.length
+        ? [
+            h(
+              'details',
+              { open: listOpen },
+              h('summary', {}, `Records (${state.workbooks.length})`),
+              h('ul', {}, ...state.workbooks.map((w) => h('li', {}, `${w.name} `, button('Remove', () => removeRecord(w.name))))),
+            ),
+          ]
+        : []),
+      ...[recordNotice(), ...recordWarnings()].filter(Boolean).map((text) => h('p', { class: 'warn' }, text)),
+    );
+    if (focused) bar.querySelector<HTMLElement>(`[aria-label="${focused}"]`)?.focus();
+  };
+
+  const off = onRecordsChange(() => (bar.isConnected ? draw() : off()));
+  draw();
+  return bar;
+}
 
 /** A dropdown for the single-file screens to pick which open record they act on; null unless two or more are open. */
 export function recordChooser(onPick: (index: number) => void, current: number): HTMLElement | null {
