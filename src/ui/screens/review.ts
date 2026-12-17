@@ -99,8 +99,36 @@ export const reviewScreen: Screen = (el) => {
       h('p', {}, `Quiz: ${quiz.id}. ${state.sheets.length} sheets.`),
       examPicker(redraw),
       ...(connectedRecords().length ? [] : [rosterPicker()]),
-      ...state.sheets.map((s, i) => card(s, i, quiz.key.length)),
+      ...state.sheets.flatMap((s, i) => [
+        s.source && s.source !== state.sheets[i - 1]?.source && batchHead(s.source),
+        card(s, i, quiz.key.length),
+      ]).filter((n) => !!n),
       h('p', {}, h('a', { href: '#/write' }, 'Continue to Class record')),
+    );
+  };
+
+  /** One uploaded file's sheets, with a button to drop them all once they are recorded. */
+  const batchHead = (source: string) => {
+    const batch = state.sheets.filter((s) => s.source === source);
+    const recorded = batch.filter((s) => s.written).length;
+    const left = batch.length - recorded;
+    return h(
+      'div',
+      { class: 'batch' },
+      h('strong', {}, source),
+      ` · ${batch.length} sheet${batch.length === 1 ? '' : 's'} · ${recorded} recorded`,
+      h(
+        'button',
+        {
+          type: 'button',
+          onclick: () => {
+            if (left && !confirm(`${left} of ${batch.length} sheets are not recorded yet. You would need to scan them again. Clear anyway?`)) return;
+            state.sheets = state.sheets.filter((s) => s.source !== source);
+            redraw();
+          },
+        },
+        'Clear this batch',
+      ),
     );
   };
 
@@ -217,7 +245,7 @@ export const reviewScreen: Screen = (el) => {
     return h(
       'article',
       { class: 'sheet-card' },
-      h('h2', {}, title),
+      h('h2', {}, title, sheet.written && ' ', sheet.written && h('span', { class: 'badge' }, 'Recorded')),
       unread
         ? h('p', { class: 'warn' }, 'The set could not be read. Choose it to see the score.')
         : h('p', {}, h('strong', {}, `${result.grade.score} / ${questions}`), open.length ? ` · ${open.length} to check` : ''),

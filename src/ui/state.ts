@@ -12,6 +12,7 @@ import { loadKey } from '../store/mapping';
 export type Quiz = { id: string; key: AnswerKey; orderB?: number[]; bonus?: number[] };
 export type SessionSheet = {
   label: string;
+  source?: string; // the uploaded file it came from; camera shots have none
   result: GradeResult;
   thumb?: Gray; // shown when the sheet could not be detected
   student?: string;

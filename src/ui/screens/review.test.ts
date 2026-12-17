@@ -165,6 +165,61 @@ describe('review screen', () => {
   });
 });
 
+describe('review screen batches', () => {
+  const from = (source: string, label: string, written = false): SessionSheet => ({ ...sheet(label, ['A', 'B', 'C']), source, written });
+  const clear = (el: HTMLElement, source: string) =>
+    [...el.querySelectorAll<HTMLElement>('.batch')].find((b) => b.textContent?.startsWith(source))!.querySelector('button')!.click();
+
+  beforeEach(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+    HTMLElement.prototype.scrollIntoView = () => {};
+    localStorage.clear();
+    state.quiz = { id: 'Quiz 1', key };
+    state.workbooks = [];
+    state.sheets = [
+      from('a.pdf', 'a.pdf page 1', true),
+      from('a.pdf', 'a.pdf page 2', true),
+      from('b.pdf', 'b.pdf page 1', true),
+      from('b.pdf', 'b.pdf page 2'),
+      sheet('Camera sheet 1', ['A', 'B', 'C']),
+    ];
+  });
+
+  test('groups sheets under the file they came from, camera shots under none', () => {
+    const el = mount();
+    const heads = [...el.querySelectorAll<HTMLElement>('.batch')].map((b) => b.textContent);
+    expect(heads).toEqual(['a.pdf · 2 sheets · 2 recordedClear this batch', 'b.pdf · 2 sheets · 1 recordedClear this batch']);
+    expect(cards(el).length).toBe(5);
+  });
+
+  test('a recorded sheet is tagged', () => {
+    const tags = cards(mount()).map((c) => c.querySelector('.badge')?.textContent ?? '');
+    expect(tags).toEqual(['Recorded', 'Recorded', 'Recorded', '', '']);
+  });
+
+  test('a fully recorded batch clears without asking', () => {
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    const el = mount();
+    clear(el, 'a.pdf');
+    expect(ask).not.toHaveBeenCalled();
+    expect(state.sheets.map((s) => s.label)).toEqual(['b.pdf page 1', 'b.pdf page 2', 'Camera sheet 1']);
+    expect(cards(el).length).toBe(3);
+    vi.unstubAllGlobals();
+  });
+
+  test('a batch with unrecorded sheets asks first', () => {
+    const el = mount();
+    vi.stubGlobal('confirm', () => false);
+    clear(el, 'b.pdf');
+    expect(state.sheets.length).toBe(5);
+    vi.stubGlobal('confirm', () => true);
+    clear(el, 'b.pdf');
+    expect(state.sheets.map((s) => s.label)).toEqual(['a.pdf page 1', 'a.pdf page 2', 'Camera sheet 1']);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('review screen with two sets', () => {
   const read = (answers: Mark[], set: 'A' | 'B' | null): SessionSheet => {
     const s = sheet('x.jpg', answers);

@@ -52,8 +52,8 @@ function thumbOf(img: ImageDataLike): Gray {
   return { w, h: ht, data };
 }
 
-function addSheet(label: string, img: ImageDataLike, result: GradeResult): string {
-  const sheet = { label, result, thumb: 'error' in result ? thumbOf(img) : undefined, resolved: new Set<number>() };
+function addSheet(label: string, img: ImageDataLike, result: GradeResult, source?: string): string {
+  const sheet = { label, source, result, thumb: 'error' in result ? thumbOf(img) : undefined, resolved: new Set<number>() };
   state.sheets.push(sheet);
   state.unsaved = true;
   if ('error' in result) return `${label}: sheet not found. Retake it flat, one sheet only, all four corner squares visible, matching the key’s item count.`;
@@ -89,7 +89,7 @@ export const captureScreen: Screen = (el) => {
       status.textContent = 'Loading the reader…';
       await loadOpenCv();
       const pages = await pagesOf(chosen, report);
-      for (const [i, { label, image, border }] of pages.entries()) {
+      for (const [i, { label, image, border, source }] of pages.entries()) {
         if (state.quiz !== quiz) break; // the quiz changed mid-batch
         status.textContent = `Reading ${i + 1} of ${pages.length}…`;
         await new Promise((r) => setTimeout(r)); // let the page repaint
@@ -98,7 +98,7 @@ export const captureScreen: Screen = (el) => {
           const img = pixels(bitmap, bitmap.width, bitmap.height, border);
           bitmap.close();
           // shortcut: reads on the main thread, move to a worker if big batches freeze the page.
-          report(addSheet(label, img, grade(img, quiz, true)));
+          report(addSheet(label, img, grade(img, quiz, true), source));
         } catch {
           report(`${label}: could not be opened as an image. Use JPG, PNG or a scanned PDF.`);
         }

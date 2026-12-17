@@ -29,6 +29,7 @@ describe('pagesOf', () => {
       'b.pdf page 3',
     ]);
     expect(msgs).toEqual([]);
+    expect(pages.map((p) => p.source)).toEqual(['a.pdf', 'a.pdf', 'b.pdf', 'b.pdf', 'b.pdf']);
   });
 
   test('caps a PDF at MAX_PAGES and reports the overflow', async () => {
@@ -42,6 +43,6 @@ describe('pagesOf', () => {
   test('passes a non-PDF image file through unchanged', async () => {
     const photo = file('photo.jpg', enc('x'));
     const pages = await pagesOf([photo], () => {});
-    expect(pages).toEqual([{ label: 'photo.jpg', image: photo }]);
+    expect(pages).toEqual([{ label: 'photo.jpg', image: photo, source: 'photo.jpg' }]);
   });
 });
