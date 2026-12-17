@@ -1,24 +1,25 @@
-// Choosing the class records and their term sheet, shared by the review, write, class-list, bonus and exam screens.
+// The opened class records, the current one and the term: every change goes through the actions here.
 import { TERMS, readRoster, type Term } from '../excel/classRecord';
 import { canWriteFiles, openWorkbooks, writeError } from '../excel/fileAccess';
-import { forgetFile, rememberFiles } from '../store/files';
+import { forgetFile, rememberFiles, rememberedFiles } from '../store/files';
 import { listKeys } from '../store/mapping';
+import { recall, remember } from '../store/openRecords';
 import { importRoster } from '../store/records';
 import { h } from './dom';
-import { connectedRecords, state, switchQuiz, type Workbook } from './state';
+import { connectedRecords, currentRecord, state, switchQuiz, type Workbook } from './state';
 
 // Why a record could not be read for the chosen term, by record name. Module-level so it survives the
 // screen redraw that follows an open or term change (the picker is rebuilt fresh on every redraw).
 const rosterErrors = new Map<string, string>();
 
 /** Reads every open record's roster for the term, keeping a record whose read fails (empty roster) and noting why. */
-async function loadRosters(term: Term): Promise<void> {
+async function loadRosters(): Promise<void> {
   rosterErrors.clear();
   for (const wb of state.workbooks) {
-    wb.term = term;
+    wb.term = state.term;
     if (wb.restored) continue; // reading would fail until the browser is asked again
     try {
-      wb.roster = await readRoster(await (await wb.handle.getFile()).arrayBuffer(), term);
+      wb.roster = await readRoster(await (await wb.handle.getFile()).arrayBuffer(), state.term);
     } catch (e) {
       wb.roster = [];
       rosterErrors.set(wb.name, (e as Error).message);
@@ -35,26 +36,108 @@ const saveNames = async (handle: FileSystemFileHandle) => {
   }
 };
 
-const currentTerm = (): Term => state.workbooks[0]?.term ?? 'prelim';
+const listeners = new Set<(currentChanged: boolean) => void>();
+let notice = '';
+
+/** Calls fn after every change; currentChanged says the current record or the term is now another one. */
+export function onRecordsChange(fn: (currentChanged: boolean) => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+/** The last refusal or error, until the next action. */
+export const recordNotice = (): string => notice;
+
+/** The read error or empty-sheet warning of every listed record. */
+export const recordWarnings = (): string[] =>
+  state.workbooks.flatMap((wb) => {
+    const why = rosterErrors.get(wb.name);
+    if (why) return [`${wb.name}: ${why}`];
+    if (wb.restored) return [`${wb.name}: click “Reconnect class records” to use it.`];
+    if (!wb.roster.length) return [`${wb.name}: no student names in the “${wb.term}” sheet yet.`];
+    return [];
+  });
+
+const currentKey = () => `${currentRecord()?.name ?? ''}|${state.term}`;
+
+/** Runs one change, remembers where it left things and tells the listeners. */
+async function change(action: () => unknown): Promise<void> {
+  const before = currentKey();
+  notice = '';
+  try {
+    await action(); // nothing is awaited before this: permission prompts need the click that led here
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') notice = (e as Error).message;
+    throw e;
+  } finally {
+    // a lost remember only costs a re-open next visit
+    await remember({ current: state.current, term: state.term }).catch(() => {});
+    const changed = currentKey() !== before;
+    listeners.forEach((fn) => fn(changed));
+  }
+}
 
 /** Picks class records, adds them to the list and remembers them. Returns the names opened. */
 export async function openRecords(): Promise<string[]> {
-  const handles = (await openWorkbooks()).map((f) => f.handle);
-  if (!handles.length) return [];
-  const term = currentTerm();
-  for (const handle of handles) {
-    const wb: Workbook = { handle, name: handle.name, term, roster: [] };
-    const i = state.workbooks.findIndex((w) => w.name === handle.name);
-    if (i < 0) state.workbooks.push(wb);
-    else state.workbooks[i] = wb;
-  }
-  await rememberFiles(handles).catch(() => {}); // private windows have no storage
-  for (const handle of handles) await saveNames(handle);
-  await loadRosters(term);
-  return handles.map((h) => h.name);
+  const opened: FileSystemFileHandle[] = [];
+  await change(async () => {
+    const hadCurrent = !!currentRecord(); // asked before the list grows
+    for (const { handle } of await openWorkbooks()) {
+      const i = state.workbooks.findIndex((w) => w.name === handle.name);
+      // Names are the record ids for attendance and bonuses, so two files may not share one.
+      if (i >= 0 && !(await handle.isSameEntry(state.workbooks[i].handle))) {
+        notice = `${handle.name} is already open from another folder. Rename one of the files first.`;
+        continue;
+      }
+      const wb: Workbook = { handle, name: handle.name, term: state.term, roster: [] };
+      if (i < 0) state.workbooks.push(wb);
+      else state.workbooks[i] = wb;
+      opened.push(handle);
+    }
+    if (!opened.length) return;
+    if (!hadCurrent) state.current = opened[0].name;
+    await rememberFiles(opened).catch(() => {}); // private windows have no storage
+    for (const handle of opened) await saveNames(handle);
+    await loadRosters();
+  });
+  return opened.map((h) => h.name);
 }
 
-async function reconnect(): Promise<void> {
+/** openRecords for callers that show recordNotice() instead of catching. */
+export const addRecords = (): Promise<void> => openRecords().then(() => {}, () => {});
+
+export const removeRecord = (name: string) =>
+  change(async () => {
+    await forgetFile(name).catch(() => {});
+    rosterErrors.delete(name);
+    state.workbooks = state.workbooks.filter((w) => w.name !== name);
+    if (state.current === name) state.current = connectedRecords()[0]?.name ?? '';
+  });
+
+export const pickRecord = (name: string) => change(() => void (state.current = name));
+
+export const setTerm = (term: Term) =>
+  change(() => {
+    state.term = term;
+    return loadRosters();
+  });
+
+/** Lists the records opened before, once at start. Unless the browser kept every permission, they wait for Reconnect. */
+export async function restoreRecords(): Promise<void> {
+  // Not through change(): a failed recall must not overwrite what is stored.
+  const last = await recall();
+  if (last) ({ current: state.current, term: state.term } = last);
+  const handles = (await rememberedFiles()).filter((h) => !state.workbooks.some((w) => w.name === h.name));
+  const answers = await Promise.all(handles.map(async (h) => h.queryPermission({ mode: 'readwrite' })).map((p) => p.catch(() => 'prompt')));
+  const granted = answers.every((a) => a === 'granted');
+  for (const handle of handles)
+    state.workbooks.push({ handle, name: handle.name, term: state.term, roster: [], ...(granted ? {} : { restored: true }) });
+  if (!granted) return;
+  for (const handle of handles) await saveNames(handle);
+  await loadRosters();
+}
+
+async function askAgain(): Promise<void> {
   const granted: Workbook[] = [];
   const refused = new Map<string, string>();
   // Ask for every permission before reading anything: the browser only prompts shortly after the click.
@@ -70,9 +153,12 @@ async function reconnect(): Promise<void> {
     delete wb.restored;
     await saveNames(wb.handle);
   }
-  await loadRosters(currentTerm());
+  await loadRosters();
   for (const [name, why] of refused) rosterErrors.set(name, why);
 }
+
+/** Asks the browser to let the remembered records be read again. Call from a click. */
+export const reconnect = () => change(askAgain);
 
 /** A dropdown for the single-file screens to pick which open record they act on; null unless two or more are open. */
 export function recordChooser(onPick: (index: number) => void, current: number): HTMLElement | null {
@@ -104,7 +190,7 @@ export function workbookPicker(onChange: () => void): HTMLElement {
   if (!state.workbooks.length && !canWriteFiles())
     return h('p', { class: 'warn' }, 'Opening the class record needs Chrome or Edge on a computer.');
 
-  const error = h('span', { role: 'alert' });
+  const error = h('span', { role: 'alert' }, recordNotice() && ` ${recordNotice()}`);
   const attempt = async (action: () => Promise<void>) => {
     try {
       await action();
@@ -117,13 +203,13 @@ export function workbookPicker(onChange: () => void): HTMLElement {
   const openButton = h('button', { type: 'button', onclick: () => attempt(async () => void (await openRecords())) }, 'Open class records');
   if (!state.workbooks.length) return h('p', {}, openButton, error);
 
-  const term = h('select', {}, ...TERMS.map((t) => h('option', { value: t, selected: t === state.workbooks[0].term }, t)));
-  term.addEventListener('change', () => attempt(() => loadRosters(term.value as Term)));
+  const term = h('select', {}, ...TERMS.map((t) => h('option', { value: t, selected: t === state.term }, t)));
+  term.addEventListener('change', () => attempt(() => setTerm(term.value as Term)));
 
   const list = h(
     'ul',
     {},
-    ...state.workbooks.map((wb, i) =>
+    ...state.workbooks.map((wb) =>
       h(
         'li',
         {},
@@ -132,11 +218,7 @@ export function workbookPicker(onChange: () => void): HTMLElement {
           'button',
           {
             type: 'button',
-            onclick: () =>
-              attempt(async () => {
-                await forgetFile(wb.name).catch(() => {});
-                state.workbooks.splice(i, 1);
-              }),
+            onclick: () => attempt(() => removeRecord(wb.name)),
           },
           'Remove',
         ),
@@ -144,13 +226,7 @@ export function workbookPicker(onChange: () => void): HTMLElement {
     ),
   );
 
-  const warnings = state.workbooks.flatMap((wb) => {
-    const why = rosterErrors.get(wb.name);
-    if (why) return [h('p', { class: 'warn' }, `${wb.name}: ${why}`)];
-    if (wb.restored) return [h('p', { class: 'warn' }, `${wb.name}: click “Reconnect class records” to use it.`)];
-    if (!wb.roster.length) return [h('p', { class: 'warn' }, `${wb.name}: no student names in the “${wb.term}” sheet yet.`)];
-    return [];
-  });
+  const warnings = recordWarnings().map((text) => h('p', { class: 'warn' }, text));
 
   return h(
     'div',

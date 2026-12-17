@@ -2,13 +2,12 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import ExcelJS from 'exceljs';
-import JSZip from 'jszip';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { deleteKey, listKeys, saveKey } from '../store/mapping';
 import { allRosters } from '../store/records';
-import { restoreWorkbooks, state } from './state';
-import { fakeFile } from './testFiles';
-import { examPicker, workbookPicker } from './workbook';
+import { state } from './state';
+import { fakeFile, recordFile as record } from './testFiles';
+import { examPicker, restoreRecords, workbookPicker } from './workbook';
 
 const saved = new Map<string, unknown>();
 let storageFails = false;
@@ -22,17 +21,6 @@ vi.mock('../store/files', () => ({
 }));
 
 const template = () => new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx'));
-
-/** A template copy with one student in the prelim sheet (sheet2 B8), so its roster is non-empty. */
-const record = async (name: string, student: string) => {
-  const zip = await JSZip.loadAsync(template());
-  const xml = (await zip.file('xl/worksheets/sheet2.xml')!.async('string')).replace(
-    /<c r="B8"([^>]*?)\/>/,
-    `<c r="B8"$1 t="inlineStr"><is><t>${student}</t></is></c>`,
-  );
-  zip.file('xl/worksheets/sheet2.xml', xml);
-  return fakeFile(name, await zip.generateAsync({ type: 'uint8array' }));
-};
 
 /** A template copy whose "prelim" sheet is renamed, so reading its prelim roster throws. */
 const noPrelim = async (name: string) => {
@@ -49,6 +37,8 @@ const removes = () => [...el.querySelectorAll<HTMLButtonElement>('button')].filt
 
 beforeEach(async () => {
   state.workbooks = [];
+  state.current = '';
+  state.term = 'prelim';
   state.quiz = null;
   state.sheets = [];
   saved.clear();
@@ -126,9 +116,11 @@ const loaded = (n: number) =>
 const names = () => state.workbooks.map((w) => w.name);
 
 test('opening adds to the list and a reopened file replaces its entry', async () => {
-  pick(await record('a.xlsx', 'Santos, Maria'), await record('b.xlsx', 'Cruz, Ana'));
+  const a = await record('a.xlsx', 'Santos, Maria');
+  pick(a, await record('b.xlsx', 'Cruz, Ana'));
   await loaded(2);
-  pick(await record('a.xlsx', 'Lim, Jo'));
+  a.content = (await record('a.xlsx', 'Lim, Jo')).content; // the same file, edited
+  pick(a);
   await vi.waitFor(() => expect(state.workbooks[0].roster.map((r) => r.name)).toContain('Lim, Jo'), { timeout: 20_000 });
   expect(names()).toEqual(['a.xlsx', 'b.xlsx']);
 });
@@ -155,12 +147,12 @@ test('files still open when storage is unavailable', async () => {
 });
 
 const restored = async (name: string, permission: () => Promise<string>) => {
-  const file = Object.assign(await record(name, 'Santos, Maria'), { requestPermission: permission });
+  const file = Object.assign(await record(name, 'Santos, Maria'), { queryPermission: async () => 'prompt', requestPermission: permission });
   saved.set(name, file);
   return file;
 };
 const restore = async () => {
-  await restoreWorkbooks();
+  await restoreRecords();
   render();
   expect(el.textContent).toContain('Reconnect class records');
   expect(state.workbooks.every((w) => !w.roster.length)).toBe(true);

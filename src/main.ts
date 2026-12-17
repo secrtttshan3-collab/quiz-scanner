@@ -2,8 +2,9 @@ import { registerSW } from 'virtual:pwa-register';
 import './style.css';
 import { keepStorage } from './store/records';
 import { mountApp } from './ui/app';
-import { restoreQuiz, restoreWorkbooks, state } from './ui/state';
+import { restoreQuiz, state } from './ui/state';
 import { applyTheme } from './ui/theme';
+import { restoreRecords } from './ui/workbook';
 
 applyTheme(); // set the saved light/dark choice before the first paint
 
@@ -12,7 +13,7 @@ registerSW({ immediate: true });
 keepStorage().catch(() => {});
 // Storage can be unavailable (private windows); the app must still open.
 await restoreQuiz().catch(() => {});
-await restoreWorkbooks().catch(() => {});
+await restoreRecords().catch(() => {});
 mountApp(document.getElementById('app')!);
 
 window.addEventListener("beforeunload", (e) => {

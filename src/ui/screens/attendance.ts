@@ -6,7 +6,7 @@ import { allMeetings, allRosters, deleteMeeting, importRoster, saveMeeting } fro
 import type { Screen } from '../app';
 import { h } from '../dom';
 import { transferPanel } from '../transfer';
-import { openRecords } from '../workbook';
+import { openRecords, recordNotice } from '../workbook';
 
 const STATUSES: [Status, string][] = [['P', 'Present'], ['L', 'Late'], ['A', 'Absent']];
 
@@ -46,7 +46,7 @@ export const attendanceScreen: Screen = (el) => {
       if ((e as Error).name === 'AbortError') return;
       throw e;
     }
-    if (!opened.length) return;
+    if (!opened.length) return void (message = recordNotice());
     const named = new Set((await allRosters()).map((r) => r.classId));
     const ready = opened.filter((n) => named.has(n));
     if (ready.length) chosen.classId = ready[0];
@@ -55,6 +55,7 @@ export const attendanceScreen: Screen = (el) => {
       : ready.length === 1
         ? `Class list of ${ready[0]} is ready.`
         : `${ready.length} class lists are ready.`;
+    if (recordNotice()) message += ` ${recordNotice()}`;
   };
 
   const transfer = transferPanel(

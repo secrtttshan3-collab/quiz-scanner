@@ -7,7 +7,6 @@ import type { Gray } from '../omr/read';
 import { score, type AnswerKey, type Mark } from '../scoring';
 import { scoped } from '../store/profile';
 import { printedAt, toA, type SetId } from '../sets';
-import { rememberedFiles } from '../store/files';
 import { loadKey } from '../store/mapping';
 
 export type Quiz = { id: string; key: AnswerKey; orderB?: number[]; bonus?: number[] };
@@ -31,6 +30,8 @@ export const state = {
   quiz: null as Quiz | null,
   sheets: [] as SessionSheet[],
   workbooks: [] as Workbook[],
+  current: '', // name of the record the teacher is working on; '' = none chosen
+  term: 'prelim' as Term,
   unsaved: false, // captured sheets not yet written to the class record
   scored: new Set<string>(), // normalized names written to the record this session
 };
@@ -77,14 +78,13 @@ export async function restoreQuiz(): Promise<void> {
   if (id && saved) state.quiz = { id, ...saved };
 }
 
-/** Lists the class records opened before. They are read only after Reconnect, which the browser ties to a click. */
-export async function restoreWorkbooks(): Promise<void> {
-  for (const handle of await rememberedFiles())
-    if (!state.workbooks.some((w) => w.name === handle.name))
-      state.workbooks.push({ handle, name: handle.name, term: 'prelim', roster: [], restored: true });
-}
-
 export const connectedRecords = () => state.workbooks.filter((w) => !w.restored);
+
+/** The record every screen works on: the chosen one, else the first. Never an unconnected one. */
+export function currentRecord(): Workbook | undefined {
+  const books = connectedRecords();
+  return books.find((w) => w.name === state.current) ?? books[0];
+}
 
 /** Which record a single-record screen acts on: the named one, else the first, skipping unconnected ones. */
 export function recordIndex(name: string | undefined): number {
