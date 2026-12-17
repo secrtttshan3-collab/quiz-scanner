@@ -170,8 +170,9 @@ export const reviewScreen: Screen = (el) => {
           },
           label,
         );
-      const left = (first.x - 7) * sx;
-      const picture = crop(result.image, left, (first.y - 2.2) * sy, (last.x - first.x + 10) * sx, 4.4 * sy, 260, `Bubbles of item ${no}. Click the correct answer.`);
+      // Extra room above and to the left: students put an X there.
+      const left = (first.x - 11) * sx;
+      const picture = crop(result.image, left, (first.y - 4.5) * sy, (last.x - first.x + 15) * sx, 7.5 * sy, 310, `Bubbles of item ${no}. Click the correct answer.`);
       picture.title = 'Click the bubble that is the answer';
       picture.style.cursor = 'pointer';
       // A click on the picture picks the nearest of the item's four bubbles.
