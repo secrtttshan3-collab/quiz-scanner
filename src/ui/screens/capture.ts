@@ -13,10 +13,12 @@ const AUTO_SIDE = 1000; // long side of the frame read each tick
 const TICK_MS = 300;
 
 /** `last` is the previous frame's read; `gone` counts frames without a sheet since the capture. */
-export type Auto = { armed: boolean; last: string | null; gone: number };
+export type Auto = { armed: boolean; last: string | null; gone: number; need?: number };
 export const AUTO_START: Auto = { armed: true, last: null, gone: 0 };
 export const AUTO_DISARMED: Auto = { armed: false, last: null, gone: 0 };
 export const GONE_TICKS = 2;
+// A tap often means the small read is flaky, so a few misses must not count as the sheet leaving.
+export const AUTO_MANUAL: Auto = { ...AUTO_DISARMED, need: 7 };
 
 /** `seen` is a key of the answers read on this frame, null when no sheet was found. */
 export function autoStep(s: Auto, seen: string | null): { next: Auto; capture: boolean } {
@@ -25,7 +27,7 @@ export function autoStep(s: Auto, seen: string | null): { next: Auto; capture: b
     return { next: { ...s, last: seen }, capture: false };
   }
   const gone = seen === null ? s.gone + 1 : 0;
-  return { next: gone >= GONE_TICKS ? AUTO_START : { ...s, gone }, capture: false };
+  return { next: gone >= (s.need ?? GONE_TICKS) ? AUTO_START : { ...s, gone }, capture: false };
 }
 
 function pixels(source: CanvasImageSource, width: number, height: number, border = 0, maxSide = MAX_SIDE): ImageData {
@@ -142,7 +144,7 @@ export const captureScreen: Screen = (el) => {
         const result = grade(img, quiz, true);
         const seen = 'error' in result ? null : `${result.answers.join()}|${result.set ?? ''}`;
         view.classList.toggle('found', seen !== null);
-        overlay.textContent = seen === null ? 'Looking for the sheet…' : auto.armed ? 'Hold still…' : lastText;
+        overlay.textContent = seen === null ? 'Looking for the sheet…' : auto.armed ? 'Hold still…' : `${lastText} · take it away before the next`;
         const step = autoStep(auto, seen);
         auto = step.next;
         if (step.capture) capture({ img, result });
@@ -156,7 +158,7 @@ export const captureScreen: Screen = (el) => {
 
   shoot.addEventListener('click', () => {
     if (!video.videoWidth) return;
-    auto = AUTO_DISARMED;
+    auto = AUTO_MANUAL;
     capture();
   });
 

@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { saveKey } from '../../store/mapping';
 import { state } from '../state';
-import { AUTO_DISARMED, AUTO_START, autoStep, captureScreen } from './capture';
+import { AUTO_DISARMED, AUTO_MANUAL, AUTO_START, autoStep, captureScreen } from './capture';
 
 const cv = vi.hoisted(() => ({ load: vi.fn(), grade: vi.fn() }));
 vi.mock('../../omr/opencv', () => ({ loadOpenCv: cv.load }));
@@ -105,7 +105,7 @@ test('a held-up sheet is captured once, scored on the picture', async () => {
   await wait(700);
   expect(state.sheets).toHaveLength(1);
   expect(state.sheets[0].result).toBe(read);
-  expect(overlay.textContent).toBe('Camera sheet 1: 2 / 2');
+  expect(overlay.textContent).toBe('Camera sheet 1: 2 / 2 · take it away before the next');
   expect(el.querySelector('.camera')!.classList.contains('found')).toBe(true);
 });
 
@@ -139,4 +139,16 @@ test('if the reader cannot load, the camera is released and can be retried', asy
   expect(stop).toHaveBeenCalled();
   expect(el.querySelector<HTMLElement>('.camera')!.hidden).toBe(true);
   expect([...el.querySelectorAll('button')].find((b) => b.textContent === 'Use camera')!.disabled).toBe(false);
+});
+
+test('after a manual capture, a couple of missed frames do not re-arm', () => {
+  let auto = AUTO_MANUAL;
+  const captured = [null, null, 'a', 'a'].filter((seen) => {
+    const step = autoStep(auto, seen);
+    auto = step.next;
+    return step.capture;
+  });
+  expect(captured).toEqual([]);
+  for (let i = 0; i < 7; i++) auto = autoStep(auto, null).next;
+  expect(auto).toEqual(AUTO_START);
 });
