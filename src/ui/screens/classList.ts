@@ -52,7 +52,9 @@ export const classListScreen: Screen = (el) => {
     message = 'Saved the class list. Open the file in Excel to see it.';
     try {
       const buf = written!.slice().buffer as ArrayBuffer;
-      wb.roster = await readRoster(buf, wb.term);
+      const term = wb.term;
+      const roster = await readRoster(buf, term);
+      if (wb.term === term) wb.roster = roster; // a term switch meanwhile has its own names
       await renameStudents(wb.name, changes, shared);
       const saved = (await allRosters()).filter((r) => r.classId === wb.name);
       for (const term of TERMS)

@@ -5,11 +5,16 @@ import JSZip from 'jszip';
 import { expect, test, vi } from 'vitest';
 import { readRoster } from '../../excel/classRecord';
 import { allMeetings, allRosters, saveMeeting, saveRoster } from '../../store/records';
-import { state } from '../state';
+import { state, type Workbook } from '../state';
 import { fakeFile } from '../testFiles';
 import { classListScreen } from './classList';
 
 const buf = (u: Uint8Array) => u.slice().buffer as ArrayBuffer;
+
+vi.mock('../../excel/classRecord', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../excel/classRecord')>();
+  return { ...real, readRoster: vi.fn(real.readRoster) };
+});
 
 test('adds, fixes and removes students, with a backup and a tick before removing', async () => {
   const zip = await JSZip.loadAsync(new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx')));
@@ -95,4 +100,35 @@ test('edits the current record', async () => {
   const inputs = () => [...el.querySelectorAll<HTMLInputElement>('tbody input')].map((i) => i.value);
   await vi.waitFor(() => expect(inputs()).toEqual(['Bravo, Ben']), { timeout: 20_000 });
   state.current = '';
+});
+
+test('a term switch while the saved file is reread keeps the new term names', async () => {
+  const zip = await JSZip.loadAsync(new Uint8Array(readFileSync('test/fixtures/Class Record Template.xlsx')));
+  const sheet = (await zip.file('xl/worksheets/sheet2.xml')!.async('string')).replace(
+    /<c r="B8"([^>]*?)\/>/,
+    '<c r="B8"$1 t="inlineStr"><is><t>Santos, Maria</t></is></c>',
+  );
+  zip.file('xl/worksheets/sheet2.xml', sheet);
+  const record = fakeFile('c.xlsx', await zip.generateAsync({ type: 'uint8array' }));
+  window.showSaveFilePicker = async () => fakeFile('backup.xlsx', new Uint8Array()) as unknown as FileSystemFileHandle;
+  const wb: Workbook = { handle: record as unknown as FileSystemFileHandle, name: 'c.xlsx', term: 'prelim', roster: [] };
+  state.workbooks = [wb];
+
+  const el = document.createElement('section');
+  classListScreen(el);
+  await vi.waitFor(() => expect(el.querySelector('tbody input')).not.toBeNull(), { timeout: 20_000 });
+  const input = el.querySelector<HTMLInputElement>('tbody input')!;
+  input.value = 'Santos, Mary';
+  input.dispatchEvent(new Event('change'));
+
+  const midterm: Workbook['roster'] = [];
+  const real = vi.mocked(readRoster).getMockImplementation()!;
+  vi.mocked(readRoster).mockImplementationOnce(async (b, term) => {
+    const read = await real(b, term);
+    Object.assign(wb, { term: 'midterm', roster: midterm }); // the term bar finishes while this read is out
+    return read;
+  });
+  el.querySelector<HTMLButtonElement>('button.primary')!.click();
+  await vi.waitFor(() => expect(el.textContent).toContain('Saved the class list'), { timeout: 20_000 });
+  expect(wb.roster).toBe(midterm);
 });

@@ -110,7 +110,7 @@ export async function openRecords(): Promise<string[]> {
       // Names are the record ids for attendance and bonuses, so two files may not share one.
       const same = i < 0 || (await handle.isSameEntry(state.workbooks[i].handle));
       if (!same) {
-        notice = `${handle.name} is already open from another folder. Rename one of the files first.`;
+        notice = `${handle.name} is already in Records. If it is the same class, Remove it there first, then open this file. If it is another class, rename one of the files.`;
         continue;
       }
       const wb: Workbook = { handle, name: handle.name, term: state.term, roster: [] };
@@ -172,6 +172,8 @@ export async function restoreRecords(): Promise<void> {
 async function askAgain(): Promise<void> {
   const granted: Workbook[] = [];
   const refused = new Map<string, string>();
+  const inUse = currentRecord(); // state.current may still name a record refused last time
+  if (inUse) state.current = inUse.name;
   // Ask for every permission before reading anything: the browser only prompts shortly after the click.
   for (const wb of state.workbooks.filter((w) => w.restored)) {
     try {
@@ -234,7 +236,8 @@ export function recordBar(): HTMLElement {
             ),
           ]
         : []),
-      ...[recordNotice(), ...recordWarnings()].filter(Boolean).map((text) => h('p', { class: 'warn' }, text)),
+      ...(recordNotice() ? [h('p', { class: 'warn', role: 'alert' }, recordNotice())] : []),
+      ...recordWarnings().map((text) => h('p', { class: 'warn' }, text)),
     );
     if (focused) bar.querySelector<HTMLElement>(`[aria-label="${focused}"]`)?.focus();
   };

@@ -98,7 +98,7 @@ test('another file with an open name is refused', async () => {
   expect(names()).toEqual(['a.xlsx']);
   expect(state.workbooks[0].handle).toBe(first);
   expect(saved.get('a.xlsx')).toBe(first);
-  expect(recordNotice()).toBe('a.xlsx is already open from another folder. Rename one of the files first.');
+  expect(recordNotice()).toBe('a.xlsx is already in Records. If it is the same class, Remove it there first, then open this file. If it is another class, rename one of the files.');
   await pickRecord('a.xlsx');
   expect(recordNotice()).toBe('');
 });
@@ -193,12 +193,25 @@ test('reconnect opens the granted ones and keeps the denied one waiting', async 
   expect(changed).toHaveBeenLastCalledWith(true);
 });
 
+test('a later Reconnect leaves the record in use current', async () => {
+  const first = remembered(await a(), 'prompt', 'denied');
+  remembered(await b(), 'prompt', 'granted');
+  kept = { current: 'a.xlsx', term: 'prelim' };
+  await restoreRecords();
+  await reconnect();
+  expect(currentRecord()!.name).toBe('b.xlsx');
+  Object.assign(first, { requestPermission: async () => 'granted' });
+  await reconnect();
+  expect(currentRecord()!.name).toBe('b.xlsx');
+  expect(changed).toHaveBeenLastCalledWith(false);
+});
+
 test('a restored record picked again is replaced, a different file with its name is refused', async () => {
   const file = remembered(await a(), 'prompt');
   await restoreRecords();
   await add(await recordFile('a.xlsx', 'Lim, Jo'));
   expect(state.workbooks[0].restored).toBe(true);
-  expect(recordNotice()).toContain('already open from another folder');
+  expect(recordNotice()).toContain('already in Records');
   await add(file);
   expect(names()).toEqual(['a.xlsx']);
   expect(state.workbooks[0].restored).toBeUndefined();

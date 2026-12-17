@@ -139,13 +139,16 @@ test('a refused duplicate name shows its warning', async () => {
   pick(await record('a.xlsx', 'Santos, Maria'));
   await loaded(1);
   pick(await record('a.xlsx', 'Lim, Jo'));
-  await shows('a.xlsx is already open from another folder. Rename one of the files first.');
+  await shows('a.xlsx is already in Records. If it is the same class, Remove it there first, then open this file. If it is another class, rename one of the files.');
+  expect(el.querySelector('[role="alert"]')!.textContent).toBe('a.xlsx is already in Records. If it is the same class, Remove it there first, then open this file. If it is another class, rename one of the files.');
+  expect(el.querySelectorAll('[role="alert"]')).toHaveLength(1);
 });
 
 test('a file missing the chosen term reports only that file', async () => {
   pick(await noPrelim('bad.xlsx'), await record('good.xlsx', 'Santos, Maria'));
   await shows('bad.xlsx:');
   expect(el.querySelectorAll('p.warn')).toHaveLength(1);
+  expect(el.querySelector('[role="alert"]')).toBeNull(); // warnings stay quiet
   expect(state.workbooks.find((w) => w.name === 'good.xlsx')!.roster.length).toBeGreaterThan(0);
 });
 
